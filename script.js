@@ -53,9 +53,9 @@
   function updateStatus() {
     const active = [];
 
-    if (noiseActive) active.push("SIGNAL INTERFERENCE");
-    if (fractureActive) active.push("SYSTEM BREACH");
-    if (mediaActive) active.push("VISUAL BREACH");
+    if (noiseActive) active.push("");
+    if (fractureActive) active.push("");
+    if (mediaActive) active.push("");
 
     status.textContent = active.length
       ? active.join(" + ")
