@@ -252,51 +252,34 @@ function drawCrackLine(x1, y1, x2, y2, width = 2) {
   fractureCtx.restore();
 }
 
+
 function drawFracture() {
   const w = window.innerWidth;
   const h = window.innerHeight;
 
-  // 매번 다른 위치에 충격 발생
-  const cx = w * (0.15 + Math.random() * 0.7);
-  const cy = h * (0.15 + Math.random() * 0.7);
+  // 화면 중앙 부근에서 충격 발생
+  const cx = w * (0.3 + Math.random() * 0.4);
+  const cy = h * (0.3 + Math.random() * 0.4);
 
-  const maxRadius = Math.max(w, h) * (0.65 + Math.random() * 0.3);
-  const rayCount = 38 + Math.floor(Math.random() * 20);
+  // 기존보다 훨씬 넓게 퍼지는 균열
+  const maxRadius = Math.max(w, h) * 0.95;
+  const rayCount = 16 + Math.floor(Math.random() * 7);
 
-  // 충격 중심
-  fractureCtx.save();
-
-  const glow = fractureCtx.createRadialGradient(
-    cx, cy, 0,
-    cx, cy, 100
-  );
-
-  glow.addColorStop(0, "rgba(255,255,255,0.95)");
-  glow.addColorStop(0.08, "rgba(150,225,255,0.45)");
-  glow.addColorStop(1, "rgba(150,225,255,0)");
-
-  fractureCtx.fillStyle = glow;
-  fractureCtx.beginPath();
-  fractureCtx.arc(cx, cy, 100, 0, Math.PI * 2);
-  fractureCtx.fill();
-
-  fractureCtx.restore();
-
-  // 방사형 메인 균열
   for (let i = 0; i < rayCount; i++) {
-    const angle = (Math.PI * 2 * i) / rayCount +
-      (Math.random() - 0.5) * 0.18;
+    const angle =
+      (Math.PI * 2 * i) / rayCount +
+      (Math.random() - 0.5) * 0.22;
 
-    const length = maxRadius * (0.45 + Math.random() * 0.65);
+    const length = maxRadius * (0.65 + Math.random() * 0.35);
 
     let x = cx;
     let y = cy;
 
-    const segments = 8 + Math.floor(Math.random() * 8);
+    const segments = 7 + Math.floor(Math.random() * 4);
 
     for (let j = 0; j < segments; j++) {
       const distance = length / segments;
-      const bend = (Math.random() - 0.5) * 35;
+      const bend = (Math.random() - 0.5) * 24;
 
       const nextX =
         x + Math.cos(angle) * distance +
@@ -306,39 +289,55 @@ function drawFracture() {
         y + Math.sin(angle) * distance +
         Math.sin(angle + Math.PI / 2) * bend;
 
-      drawCrackLine(
-        x, y, nextX, nextY,
-        1.2 + Math.random() * 2
-      );
+      const width = 2.5 + Math.random() * 1.8;
 
-      // 가지 균열
-      if (Math.random() > 0.38) {
+      // 어두운 균열 그림자
+      fractureCtx.beginPath();
+      fractureCtx.moveTo(x, y);
+      fractureCtx.lineTo(nextX, nextY);
+      fractureCtx.strokeStyle = "rgba(0,0,0,0.9)";
+      fractureCtx.lineWidth = width + 3;
+      fractureCtx.lineCap = "round";
+      fractureCtx.stroke();
+
+      // 두꺼운 유리 균열
+      fractureCtx.beginPath();
+      fractureCtx.moveTo(x, y);
+      fractureCtx.lineTo(nextX, nextY);
+      fractureCtx.strokeStyle = "rgba(150,220,255,0.95)";
+      fractureCtx.lineWidth = width;
+      fractureCtx.shadowColor = "#9be5ff";
+      fractureCtx.shadowBlur = 7;
+      fractureCtx.stroke();
+
+      // 밝은 중심선
+      fractureCtx.beginPath();
+      fractureCtx.moveTo(x, y);
+      fractureCtx.lineTo(nextX, nextY);
+      fractureCtx.strokeStyle = "rgba(255,255,255,0.9)";
+      fractureCtx.lineWidth = 1;
+      fractureCtx.shadowBlur = 2;
+      fractureCtx.stroke();
+
+      fractureCtx.shadowBlur = 0;
+
+      // 짧고 자연스러운 가지 균열
+      if (Math.random() > 0.45) {
         const branchAngle =
           angle + (Math.random() > 0.5 ? 1 : -1) *
-          (0.35 + Math.random() * 0.75);
+          (0.4 + Math.random() * 0.45);
 
-        const branchLength = distance * (1.5 + Math.random() * 2);
+        const branchLength = distance * (0.6 + Math.random() * 0.7);
 
         const bx = nextX + Math.cos(branchAngle) * branchLength;
         const by = nextY + Math.sin(branchAngle) * branchLength;
 
-        drawCrackLine(
-          nextX, nextY, bx, by,
-          0.8 + Math.random() * 1.2
-        );
-
-        if (Math.random() > 0.55) {
-          const branch2Angle =
-            branchAngle + (Math.random() - 0.5) * 1.2;
-
-          drawCrackLine(
-            bx,
-            by,
-            bx + Math.cos(branch2Angle) * branchLength * 0.45,
-            by + Math.sin(branch2Angle) * branchLength * 0.45,
-            0.8
-          );
-        }
+        fractureCtx.beginPath();
+        fractureCtx.moveTo(nextX, nextY);
+        fractureCtx.lineTo(bx, by);
+        fractureCtx.strokeStyle = "rgba(190,235,255,0.9)";
+        fractureCtx.lineWidth = 1.5 + Math.random();
+        fractureCtx.stroke();
       }
 
       x = nextX;
@@ -346,55 +345,18 @@ function drawFracture() {
     }
   }
 
-  // 충격 중심의 원형 파손 고리
-  for (let ring = 0; ring < 3; ring++) {
-    const radius = 25 + ring * 28;
+  // 중심부의 작은 충격 링
+  fractureCtx.beginPath();
+  fractureCtx.arc(cx, cy, 25, 0, Math.PI * 2);
+  fractureCtx.strokeStyle = "rgba(210,240,255,0.85)";
+  fractureCtx.lineWidth = 2;
+  fractureCtx.stroke();
 
-    fractureCtx.beginPath();
-    fractureCtx.arc(
-      cx, cy,
-      radius,
-      Math.random() * Math.PI * 2,
-      Math.random() * Math.PI * 2 + Math.PI * 1.5
-    );
-
-    fractureCtx.strokeStyle =
-      "rgba(210,245,255,0.85)";
-    fractureCtx.lineWidth = 1.5;
-    fractureCtx.shadowColor = "#9ceaff";
-    fractureCtx.shadowBlur = 10;
-    fractureCtx.stroke();
-  }
-
-  // 날카로운 유리 파편
-  for (let i = 0; i < 110; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const distance = Math.random() * 180;
-
-    const px = cx + Math.cos(angle) * distance;
-    const py = cy + Math.sin(angle) * distance;
-
-    const size = 3 + Math.random() * 15;
-
-    fractureCtx.beginPath();
-    fractureCtx.moveTo(px, py);
-    fractureCtx.lineTo(
-      px + Math.cos(angle + 1.2) * size,
-      py + Math.sin(angle + 1.2) * size
-    );
-    fractureCtx.lineTo(
-      px + Math.cos(angle - 0.8) * size * 0.6,
-      py + Math.sin(angle - 0.8) * size * 0.6
-    );
-    fractureCtx.closePath();
-
-    fractureCtx.fillStyle = `rgba(180,230,255,${0.08 + Math.random() * 0.22})`;
-    fractureCtx.fill();
-
-    fractureCtx.strokeStyle = "rgba(255,255,255,0.7)";
-    fractureCtx.lineWidth = 0.7;
-    fractureCtx.stroke();
-  }
+  fractureCtx.beginPath();
+  fractureCtx.arc(cx, cy, 45, 0, Math.PI * 2);
+  fractureCtx.strokeStyle = "rgba(190,230,255,0.65)";
+  fractureCtx.lineWidth = 1.5;
+  fractureCtx.stroke();
 }
 
 function toggleFracture() {
