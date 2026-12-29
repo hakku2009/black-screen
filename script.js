@@ -12,7 +12,7 @@
 
   let noiseFrame = 0;
   let noiseActive = false;
-  let fractureTimer = null;
+  let fractureActive = false;
   let audioContext = null;
 
   function resize() {
@@ -34,6 +34,16 @@
 
   function setStatus(message) {
     status.textContent = message;
+  }
+
+  function updateStatus() {
+    if (fractureActive) {
+      setStatus("SYSTEM BREACH");
+    } else if (noiseActive) {
+      setStatus("SIGNAL INTERFERENCE");
+    } else {
+      setStatus("SIGNAL LOST");
+    }
   }
 
   // ==============================
@@ -97,8 +107,15 @@
     noiseFrame = requestAnimationFrame(drawNoise);
   }
 
+  function toggleNoise() {
+    if (noiseActive) {
+      stopNoise();
+    } else {
+      startNoise();
+    }
+  }
+
   function startNoise() {
-    // G 파손 효과는 건드리지 않음
     if (noiseActive) return;
 
     noiseActive = true;
@@ -106,7 +123,7 @@
     stage.classList.add("noise-on");
     stage.classList.remove("hide-ui");
 
-    setStatus("SIGNAL LOST");
+    updateStatus();
 
     drawNoise();
     playStaticSound();
@@ -120,6 +137,8 @@
     noiseCtx.clearRect(0, 0, innerWidth, innerHeight);
 
     stage.classList.remove("noise-on");
+
+    updateStatus();
   }
 
   // ==============================
@@ -378,14 +397,14 @@
       }
     }
 
-    // 충격 중심
+    // 중앙 충격 원 (기존보다 조금 크게)
     fractureCtx.beginPath();
-    fractureCtx.arc(cx, cy, 3, 0, Math.PI * 2);
+    fractureCtx.arc(cx, cy, 6, 0, Math.PI * 2);
 
     fractureCtx.fillStyle = "rgba(255,255,255,.95)";
     fractureCtx.fill();
 
-    // 원래의 짧은 화면 파손 흔적
+    // 원래의 파손 흔적
     for (let i = 0; i < 12; i++) {
       const y = Math.random() * h;
       const x = Math.random() * w;
@@ -406,17 +425,18 @@
 
   function startFracture() {
     // F 노이즈는 끄지 않음
-    clearTimeout(fractureTimer);
-
     stage.classList.remove("hide-ui");
 
-    setStatus("SIGNAL LOST");
+    fractureActive = true;
+
+    updateStatus();
 
     fractureCanvas.style.opacity = "1";
 
     drawFracture();
     playGlassBreak();
 
+    // 순간 섬광만 재생
     flash.animate(
       [
         { opacity: 0 },
@@ -429,30 +449,8 @@
       }
     );
 
-    fractureCanvas.animate(
-      [
-        { opacity: 0 },
-        { opacity: 1, offset: 0.08 },
-        { opacity: 0.92 },
-        { opacity: 0 }
-      ],
-      {
-        duration: 2600,
-        easing: "ease-out"
-      }
-    );
-
-    fractureTimer = setTimeout(() => {
-      fractureCtx.clearRect(
-        0,
-        0,
-        innerWidth,
-        innerHeight
-      );
-
-      fractureCanvas.style.opacity = "0";
-      setStatus(noiseActive ? "SIGNAL LOST" : "SIGNAL LOST");
-    }, 2650);
+    // 균열은 자동으로 사라지지 않음
+    // ESC를 누를 때까지 계속 유지
   }
 
   // ==============================
@@ -462,7 +460,7 @@
   function reset() {
     stopNoise();
 
-    clearTimeout(fractureTimer);
+    fractureActive = false;
 
     fractureCtx.clearRect(
       0,
@@ -475,7 +473,9 @@
 
     stage.classList.remove("hide-ui");
 
-    setStatus("SIGNAL LOST");
+    flash.style.opacity = "0";
+
+    updateStatus();
   }
 
   // ==============================
@@ -496,7 +496,7 @@
 
     if (key === "f") {
       event.preventDefault();
-      startNoise();
+      toggleNoise();
     }
 
     else if (key === "g") {
