@@ -397,7 +397,7 @@
     }
 
     videoActive = true;
-    video.style.opacity = "0.7";
+    video.style.opacity = "0.5";
 
     try {
       await video.play();
