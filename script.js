@@ -1,149 +1,34 @@
 (() => {
   "use strict";
-  const stage = document.getElementById("stage");
-  const ecgCanvas = document.getElementById("ecg");
-  const noiseCanvas = document.getElementById("noise");
-  const bpmValue = document.getElementById("bpm-value");
-  const status = document.getElementById("status");
-  const flash = document.getElementById("flash");
-  const ecg = ecgCanvas.getContext("2d");
-  const noiseCtx = noiseCanvas.getContext("2d");
-  const normalBpm = 72;
-  let arrested = false;
-  let signalLost = false;
-  let noiseActive = false;
-  let noiseFrame = 0;
-  let animationFrame = 0;
-  let arrestStartedAt = 0;
-  let lastTime = performance.now();
-  let audioContext = null;
-  let noiseSource = null;
-  let noiseGain = null;
-  let fractureActive = false;
-  let videoActive = false;
-
-  const glassSound = new Audio("./glass.mp3");
-  glassSound.preload = "auto";
-  glassSound.volume = 1;
-
-  const video = document.createElement("video");
-  video.src = "./video.mp4"; video.loop = true; video.muted = false; video.playsInline = true; video.preload = "auto";
-  Object.assign(video.style,{position:"fixed",inset:"0",width:"100vw",height:"100vh",objectFit:"cover",zIndex:"9996",opacity:"0",pointerEvents:"none",background:"#000",transition:"opacity .2s"});
-  document.body.appendChild(video);
-
-  const fractureOverlay = document.createElement("img");
-  fractureOverlay.src = "./cracked-glass.png"; fractureOverlay.alt = ""; fractureOverlay.draggable = false;
-  Object.assign(fractureOverlay.style,{position:"fixed",inset:"0",width:"100vw",height:"100vh",objectFit:"fill",zIndex:"9999",pointerEvents:"none",opacity:"0",transition:"opacity .12s",userSelect:"none"});
-  document.body.appendChild(fractureOverlay);
-
-  function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    for (const canvas of [ecgCanvas, noiseCanvas]) {
-      canvas.width = Math.floor(innerWidth*dpr); canvas.height = Math.floor(innerHeight*dpr);
-      canvas.style.width = innerWidth+"px"; canvas.style.height = innerHeight+"px";
-      canvas.getContext("2d").setTransform(dpr,0,0,dpr,0,0);
-    }
+  const stage=document.getElementById('stage'), ecgCanvas=document.getElementById('ecg'), noiseCanvas=document.getElementById('noise'), bpm=document.getElementById('bpm-value');
+  const ecg=ecgCanvas.getContext('2d'), nctx=noiseCanvas.getContext('2d');
+  const BPM=72, BEAT=60000/BPM; let mode='normal', noiseOn=false, noiseRAF=0, noiseSource=null, audioCtx=null, traceX=0, prev=null, lastTime=0, beatNo=-1;
+  const beatFile=new Audio('./glass.mp3'); beatFile.preload='auto'; beatFile.volume=.42;
+  const glass=new Audio('./glass.mp3'); glass.preload='auto'; glass.volume=.9;
+  const video=document.createElement('video'); video.src='./video.mp4'; video.loop=true; video.playsInline=true; video.preload='auto'; video.muted=false;
+  Object.assign(video.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',objectFit:'cover',zIndex:3,opacity:0,pointerEvents:'none',background:'#000',transition:'opacity .18s'}); document.body.appendChild(video);
+  const crack=document.createElement('img'); crack.src='./cracked-glass.png'; crack.alt=''; crack.draggable=false;
+  Object.assign(crack.style,{position:'fixed',inset:0,width:'100vw',height:'100vh',objectFit:'fill',zIndex:8,pointerEvents:'none',opacity:0,transition:'opacity .12s'}); document.body.appendChild(crack);
+  function resize(){const d=Math.min(devicePixelRatio||1,2); for(const c of [ecgCanvas,noiseCanvas]){c.width=Math.floor(innerWidth*d);c.height=Math.floor(innerHeight*d);c.style.width=innerWidth+'px';c.style.height=innerHeight+'px';c.getContext('2d').setTransform(d,0,0,d,0,0);} traceX=0;prev=null;}
+  addEventListener('resize',resize); resize();
+  function audio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;if(!audioCtx)audioCtx=new AC();if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});return audioCtx;}
+  function beat(){const a=beatFile.cloneNode();a.volume=beatFile.volume;a.play().catch(()=>{});}
+  function startNoiseSound(){const c=audio();if(!c||noiseSource)return;const b=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*.28;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=b;s.loop=true;f.type='highpass';f.frequency.value=850;g.gain.value=.055;s.connect(f);f.connect(g);g.connect(c.destination);s.start();noiseSource=s;}
+  function stopNoiseSound(){if(noiseSource){try{noiseSource.stop()}catch(_){}noiseSource.disconnect();noiseSource=null;}}
+  function noiseDraw(){if(!noiseOn)return;const w=innerWidth,h=innerHeight,sw=Math.ceil(w/3),sh=Math.ceil(h/3),im=nctx.createImageData(sw,sh);for(let i=0;i<im.data.length;i+=4){const v=Math.random()>0.5?255:0;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=18+Math.random()*105;}const c=document.createElement('canvas');c.width=sw;c.height=sh;c.getContext('2d').putImageData(im,0,0);nctx.clearRect(0,0,w,h);nctx.imageSmoothingEnabled=false;nctx.drawImage(c,0,0,w,h);for(let i=0;i<13;i++){nctx.fillStyle=`rgba(255,255,255,${Math.random()*.18})`;nctx.fillRect(0,Math.random()*h,w,1+Math.random()*3);}noiseRAF=requestAnimationFrame(noiseDraw);}
+  function startNoise(){if(noiseOn)return;noiseOn=true;stage.classList.add('noise-on');noiseDraw();startNoiseSound();}
+  function stopNoise(){noiseOn=false;if(noiseRAF)cancelAnimationFrame(noiseRAF);noiseRAF=0;nctx.clearRect(0,0,innerWidth,innerHeight);stage.classList.remove('noise-on');stopNoiseSound();}
+  function wave(x,mid,scale){const cw=Math.max(260,Math.min(390,innerWidth*.29)),p=((x%cw)+cw)%cw/cw,pts=[[0,0],[.16,0],[.195,-4],[.225,0],[.285,0],[.305,11],[.328,-51],[.352,20],[.375,0],[.47,0],[.515,-8],[.56,-11],[.605,-7],[.65,0],[1,0]];let i=0;while(i<pts.length-2&&p>pts[i+1][0])i++;const a=pts[i],b=pts[i+1],t=(p-a[0])/(b[0]-a[0]);return mid+(a[1]+(b[1]-a[1])*t)*scale;}
+  function segment(x1,y1,x2,y2,alpha){ecg.save();ecg.globalAlpha=alpha;ecg.beginPath();ecg.moveTo(x1,y1);ecg.lineTo(x2,y2);ecg.lineJoin='miter';ecg.lineCap='butt';ecg.strokeStyle='#39ff75';ecg.lineWidth=1.15;ecg.shadowColor='rgba(35,255,105,.8)';ecg.shadowBlur=8;ecg.stroke();ecg.restore();}
+  function draw(t){const w=innerWidth,h=innerHeight,mid=h*.53,scale=h<500?.72:1,dt=lastTime?Math.min(40,t-lastTime):16;lastTime=t;
+    ecg.save();ecg.globalCompositeOperation='destination-out';ecg.fillStyle='rgba(0,0,0,.055)';ecg.fillRect(0,0,w,h);ecg.restore();
+    if(mode==='normal'){const speed=Math.max(95,w*.24),end=traceX+speed*dt/1000,cw=Math.max(260,Math.min(390,w*.29));for(let x=traceX;x<=end;x+=2.2){const y=wave(x,mid,scale);if(prev){const alpha=Math.max(.08,1-Math.max(0,traceX-(x-w*.82))/(w*.82));segment(prev.x,prev.y,x,y,alpha);}prev={x,y};const phase=(x%cw)/cw,idx=Math.floor(x/cw);if(phase>=.328&&beatNo!==idx){beatNo=idx;beat();}}traceX=end;if(traceX>=w+2){ecg.clearRect(0,0,w,h);traceX=0;prev=null;beatNo=-1;}}
+    else {ecg.save();ecg.beginPath();ecg.moveTo(0,mid);for(let x=4;x<=w;x+=4)ecg.lineTo(x,mid+(mode==='lost'?(Math.random()-.5)*3:0));ecg.strokeStyle='rgba(255,35,45,.35)';ecg.lineWidth=3.2;ecg.shadowColor='rgba(255,20,30,.9)';ecg.shadowBlur=9;ecg.stroke();ecg.shadowBlur=0;ecg.strokeStyle='#ff3038';ecg.lineWidth=1.2;ecg.stroke();ecg.restore();}
+    requestAnimationFrame(draw);
   }
-  addEventListener("resize",resize); resize();
-
-  function drawEcg(now) {
-    const w=innerWidth, h=innerHeight, mid=h*.53;
-    ecg.clearRect(0,0,w,h);
-    const red=arrested;
-    const color=red ? "#ff3038" : "#39ff75";
-    const glow=red ? "rgba(255,25,35,.75)" : "rgba(35,255,105,.72)";
-    ecg.save(); ecg.lineJoin="miter"; ecg.lineCap="butt";
-    ecg.beginPath();
-    const beatMs=60000/normalBpm;
-    const pxPerSecond=230;
-    const phaseOffset=(now/beatMs)%1;
-    const totalSeconds=w/pxPerSecond;
-    for(let x=0;x<=w;x+=1.5){
-      let y=mid;
-      if(!red){
-        const secondsBehind=(w-x)/pxPerSecond;
-        const phase=((phaseOffset-secondsBehind/(beatMs/1000))%1+1)%1;
-        // 얇고 각진 P-QRS-T 파형. 구간을 직선으로 연결해 의료 모니터처럼 샤프하게 표현.
-        const points=[[0,0],[.12,0],[.16,-4],[.195,0],[.225,0],[.245,9],[.265,-48],[.292,19],[.315,0],[.40,0],[.46,-9],[.50,-12],[.55,-8],[.59,0],[1,0]];
-        let i=0; while(i<points.length-1 && phase>points[i+1][0]) i++;
-        const a=points[i], b=points[Math.min(i+1,points.length-1)];
-        const t=b[0]===a[0]?0:(phase-a[0])/(b[0]-a[0]);
-        y=mid+(a[1]+(b[1]-a[1])*t)*(h<500?.72:1);
-      }
-      if(x===0) ecg.moveTo(x,y); else ecg.lineTo(x,y);
-    }
-    ecg.strokeStyle=glow; ecg.lineWidth=3.1; ecg.shadowColor=glow; ecg.shadowBlur=11; ecg.stroke();
-    ecg.shadowBlur=0; ecg.strokeStyle=color; ecg.lineWidth=1.25; ecg.stroke();
-    ecg.restore();
-    animationFrame=requestAnimationFrame(drawEcg);
-  }
-
-  function getAudio(){
-    const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return null;
-    if(!audioContext) audioContext=new AC();
-    if(audioContext.state==="suspended") audioContext.resume().catch(()=>{});
-    return audioContext;
-  }
-  function startNoiseSound(){
-    const ctx=getAudio(); if(!ctx||noiseSource)return;
-    const len=ctx.sampleRate*3, buffer=ctx.createBuffer(1,len,ctx.sampleRate), data=buffer.getChannelData(0);
-    for(let i=0;i<len;i++) data[i]=(Math.random()*2-1)*.32;
-    const src=ctx.createBufferSource(), filter=ctx.createBiquadFilter(), gain=ctx.createGain();
-    src.buffer=buffer; src.loop=true; filter.type="highpass"; filter.frequency.value=700;
-    gain.gain.setValueAtTime(.0001,ctx.currentTime); gain.gain.linearRampToValueAtTime(.075,ctx.currentTime+.04);
-    src.connect(filter); filter.connect(gain); gain.connect(ctx.destination); src.start(); noiseSource=src; noiseGain=gain;
-  }
-  function stopNoiseSound(){
-    if(!noiseSource)return; const now=audioContext.currentTime;
-    noiseGain.gain.cancelScheduledValues(now); noiseGain.gain.setTargetAtTime(.0001,now,.025);
-    try{noiseSource.stop(now+.14)}catch(e){} noiseSource=null; noiseGain=null;
-  }
-  function drawNoise(){
-    if(!noiseActive)return;
-    const w=innerWidth,h=innerHeight,sw=Math.ceil(w/3),sh=Math.ceil(h/3);
-    const img=noiseCtx.createImageData(sw,sh);
-    for(let i=0;i<img.data.length;i+=4){const v=Math.random()>.5?255:0;img.data[i]=v;img.data[i+1]=v;img.data[i+2]=v;img.data[i+3]=25+Math.random()*125;}
-    const small=document.createElement("canvas"); small.width=sw;small.height=sh;small.getContext("2d").putImageData(img,0,0);
-    noiseCtx.clearRect(0,0,w,h);noiseCtx.imageSmoothingEnabled=false;noiseCtx.drawImage(small,0,0,w,h);
-    for(let i=0;i<10;i++){const y=Math.random()*h;noiseCtx.fillStyle=`rgba(255,255,255,${Math.random()*.2})`;noiseCtx.fillRect(0,y,w,1+Math.random()*5);}
-    noiseFrame=requestAnimationFrame(drawNoise);
-  }
-  function startNoise(){if(noiseActive)return;noiseActive=true;stage.classList.add("noise-on");drawNoise();startNoiseSound();}
-  function stopNoise(){noiseActive=false;if(noiseFrame)cancelAnimationFrame(noiseFrame);noiseFrame=0;noiseCtx.clearRect(0,0,innerWidth,innerHeight);stage.classList.remove("noise-on");stopNoiseSound();}
-
-  function startCardiacArrest(){
-    if(arrested||signalLost)return;
-    arrested=true; arrestStartedAt=performance.now(); bpmValue.textContent="0";
-    stage.classList.add("arrest"); startNoise();
-    // 정적 노이즈는 짧게 치고 사라지며, 빨간 평평한 ECG는 계속 유지.
-    setTimeout(()=>{if(arrested&&!signalLost)stopNoise();},950);
-  }
-  function playGlassSound(){glassSound.pause();glassSound.currentTime=0;glassSound.play().catch(()=>{});}
-  function startFracture(){
-    if(fractureActive||signalLost)return;
-    fractureActive=true;signalLost=true;
-    // G 입력 시 ECG/BPM을 모두 없애고 파손 + SIGNAL LOST로 전환.
-    stage.classList.add("signal-lost"); stage.classList.remove("arrest"); stopNoise();
-    if(flash){flash.animate([{opacity:0},{opacity:.92,offset:.035},{opacity:0}],{duration:190,easing:"ease-out"});}
-    fractureOverlay.style.opacity=".78"; playGlassSound();
-  }
-  function resetAll(){
-    stopNoise(); arrested=false; signalLost=false; fractureActive=false;
-    stage.classList.remove("arrest","signal-lost","noise-on");
-    fractureOverlay.style.opacity="0"; glassSound.pause();glassSound.currentTime=0;
-    bpmValue.textContent=String(normalBpm);
-    if(videoActive){video.pause();video.currentTime=0;video.style.opacity="0";videoActive=false;}
-  }
-  async function startVideo(){if(videoActive){video.pause();video.currentTime=0;video.style.opacity="0";videoActive=false;return;}videoActive=true;try{await video.play();video.style.opacity=".5";}catch(e){videoActive=false;}}
-
-  addEventListener("keydown",event=>{
-    if(event.repeat||event.ctrlKey||event.altKey||event.metaKey)return;
-    const key=event.key.toLowerCase();
-    if(key==="f"){event.preventDefault();startCardiacArrest();}
-    else if(key==="g"){event.preventDefault();startFracture();}
-    else if(key==="s"){event.preventDefault();startVideo();}
-    else if(key==="escape"){event.preventDefault();resetAll();}
-  });
-  stage.addEventListener("pointerdown",()=>getAudio());
-  requestAnimationFrame(drawEcg);
+  function arrest(){if(mode!=='normal')return;mode='arrest';bpm.textContent='0';stage.classList.add('arrest');startNoise();}
+  async function lost(){if(mode==='lost')return;if(mode==='normal')arrest();mode='lost';stage.classList.add('signal-lost','arrest');startNoise();crack.style.opacity='.82';glass.pause();glass.currentTime=0;glass.play().catch(()=>{});try{await video.play();video.style.opacity='.72';}catch(e){console.warn('video.mp4 playback blocked until user interaction',e);}}
+  function reset(){mode='normal';stopNoise();stage.classList.remove('arrest','signal-lost','noise-on');crack.style.opacity='0';glass.pause();glass.currentTime=0;video.pause();video.currentTime=0;video.style.opacity='0';bpm.textContent='72';ecg.clearRect(0,0,innerWidth,innerHeight);traceX=0;prev=null;beatNo=-1;lastTime=0;}
+  addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;const k=e.key.toLowerCase();if(k==='f'){e.preventDefault();arrest();}else if(k==='g'){e.preventDefault();lost();}else if(k==='escape'){e.preventDefault();reset();}});
+  addEventListener('pointerdown',audio,{passive:true});requestAnimationFrame(draw);
 })();
