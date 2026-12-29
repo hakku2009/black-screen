@@ -106,7 +106,7 @@
     stage.classList.add("noise-on");
     stage.classList.remove("hide-ui");
 
-    setStatus("SIGNAL INTERFERENCE");
+    setStatus("SIGNAL LOST");
 
     drawNoise();
     playStaticSound();
@@ -410,7 +410,7 @@
 
     stage.classList.remove("hide-ui");
 
-    setStatus("SYSTEM BREACH");
+    setStatus("SIGNAL LOST");
 
     fractureCanvas.style.opacity = "1";
 
@@ -451,7 +451,7 @@
       );
 
       fractureCanvas.style.opacity = "0";
-      setStatus(noiseActive ? "SIGNAL INTERFERENCE" : "SIGNAL LOST");
+      setStatus(noiseActive ? "SIGNAL LOST" : "SIGNAL LOST");
     }, 2650);
   }
 
