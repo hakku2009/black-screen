@@ -16,7 +16,7 @@
   const ecg = ecgCanvas.getContext("2d");
   const noiseCtx = noiseCanvas.getContext("2d");
   const BPM = 72;
-  const CYCLE = 300;
+  const CYCLE = 380;
   const SPEED = 190;
   let state = "normal"; // normal, arrest, lost
   let xHead = 0;
@@ -26,6 +26,7 @@
   let noiseRAF = 0;
   let noiseActive = false;
   let arrestBeepTimer = 0;
+  let arrestBeepCount = 0;
   let audioUnlocked = false;
 
   // Add beep.mp3 beside index.html in the project root.
@@ -78,10 +79,10 @@
   addEventListener("resize", resize);
   resize();
 
-  function playBeep() {
+  function playBeep(volume = beepAudio.volume) {
     // A fresh audio element allows repeated short beeps without waiting for the prior one.
     const sound = beepAudio.cloneNode();
-    sound.volume = beepAudio.volume;
+    sound.volume = Math.max(0, Math.min(1, volume));
     sound.play().catch(err => console.warn("beep.mp3 재생 실패: 파일 경로와 오디오 재생 권한을 확인하세요.", err));
   }
 
@@ -95,10 +96,10 @@
   function waveform(x) {
     const p = ((x % CYCLE) + CYCLE) % CYCLE / CYCLE;
     const points = [
-      [0.00, 0], [0.16, 0], [0.195, -4], [0.225, 0],
-      [0.285, 0], [0.305, 12], [0.328, -58], [0.352, 22],
-      [0.375, 0], [0.47, 0], [0.515, -8], [0.56, -12],
-      [0.605, -8], [0.65, 0], [1, 0]
+      [0.00, 0], [0.16, 0], [0.195, -5], [0.225, 0],
+      [0.285, 0], [0.305, 14], [0.328, -68], [0.352, 25],
+      [0.375, 0], [0.47, 0], [0.515, -9], [0.56, -14],
+      [0.605, -9], [0.65, 0], [1, 0]
     ];
     let i = 0;
     while (i < points.length - 2 && p > points[i + 1][0]) i++;
@@ -134,7 +135,7 @@
     const nextX = xHead + SPEED * dt / 1000;
     for (let x = xHead; x <= nextX; x += 2) {
       const y = waveform(x);
-      if (previous) line(previous.x, previous.y, x, y, "#39ff70", 1, 1.35, 8);
+      if (previous) line(previous.x, previous.y, x, y, "#39ff70", 1, 1.6, 9);
       previous = { x, y };
 
       const beat = Math.floor((x + CYCLE * .328) / CYCLE);
@@ -233,9 +234,15 @@
     if (monitor) monitor.classList.add("arrest");
     startNoise();
 
-    // During arrest, repeat beep.mp3 every 500ms until G is pressed.
-    playBeep();
-    arrestBeepTimer = window.setInterval(playBeep, 500);
+    // During arrest, beep every 200ms and increase its volume gradually.
+    arrestBeepCount = 0;
+    const risingBeep = () => {
+      const volume = Math.min(1, 0.28 + arrestBeepCount * 0.08);
+      playBeep(volume);
+      arrestBeepCount += 1;
+    };
+    risingBeep();
+    arrestBeepTimer = window.setInterval(risingBeep, 200);
   }
 
   async function startSignalLost() {
@@ -267,6 +274,7 @@
     state = "normal";
     if (arrestBeepTimer) clearInterval(arrestBeepTimer);
     arrestBeepTimer = 0;
+    arrestBeepCount = 0;
     stopNoise();
     stage.classList.remove("signal-lost");
     if (monitor) {
