@@ -250,7 +250,7 @@
     stopFracture();
     clearTimeout(imageTimer);
     stage.classList.remove("hide-ui");
-    setStatus("VISUAL BREACH");
+    setStatus("");
     imagePop.classList.remove("error");
     imagePop.classList.add("show");
     imagePop.setAttribute("aria-hidden", "false");
