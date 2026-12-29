@@ -1,34 +1,319 @@
 (() => {
   "use strict";
-  const stage=document.getElementById('stage'), ecgCanvas=document.getElementById('ecg'), noiseCanvas=document.getElementById('noise'), bpm=document.getElementById('bpm-value');
-  const ecg=ecgCanvas.getContext('2d'), nctx=noiseCanvas.getContext('2d');
-  const BPM=72, BEAT=60000/BPM; let mode='normal', noiseOn=false, noiseRAF=0, noiseSource=null, audioCtx=null, traceX=0, prev=null, lastTime=0, beatNo=-1;
-  const beatFile=new Audio('./glass.mp3'); beatFile.preload='auto'; beatFile.volume=.42;
-  const glass=new Audio('./glass.mp3'); glass.preload='auto'; glass.volume=.9;
-  const video=document.createElement('video'); video.src='./video.mp4'; video.loop=true; video.playsInline=true; video.preload='auto'; video.muted=false;
-  Object.assign(video.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',objectFit:'cover',zIndex:3,opacity:0,pointerEvents:'none',background:'#000',transition:'opacity .18s'}); document.body.appendChild(video);
-  const crack=document.createElement('img'); crack.src='./cracked-glass.png'; crack.alt=''; crack.draggable=false;
-  Object.assign(crack.style,{position:'fixed',inset:0,width:'100vw',height:'100vh',objectFit:'fill',zIndex:8,pointerEvents:'none',opacity:0,transition:'opacity .12s'}); document.body.appendChild(crack);
-  function resize(){const d=Math.min(devicePixelRatio||1,2); for(const c of [ecgCanvas,noiseCanvas]){c.width=Math.floor(innerWidth*d);c.height=Math.floor(innerHeight*d);c.style.width=innerWidth+'px';c.style.height=innerHeight+'px';c.getContext('2d').setTransform(d,0,0,d,0,0);} traceX=0;prev=null;}
-  addEventListener('resize',resize); resize();
-  function audio(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;if(!audioCtx)audioCtx=new AC();if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});return audioCtx;}
-  function beat(){const a=beatFile.cloneNode();a.volume=beatFile.volume;a.play().catch(()=>{});}
-  function startNoiseSound(){const c=audio();if(!c||noiseSource)return;const b=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*.28;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=b;s.loop=true;f.type='highpass';f.frequency.value=850;g.gain.value=.055;s.connect(f);f.connect(g);g.connect(c.destination);s.start();noiseSource=s;}
-  function stopNoiseSound(){if(noiseSource){try{noiseSource.stop()}catch(_){}noiseSource.disconnect();noiseSource=null;}}
-  function noiseDraw(){if(!noiseOn)return;const w=innerWidth,h=innerHeight,sw=Math.ceil(w/3),sh=Math.ceil(h/3),im=nctx.createImageData(sw,sh);for(let i=0;i<im.data.length;i+=4){const v=Math.random()>0.5?255:0;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=18+Math.random()*105;}const c=document.createElement('canvas');c.width=sw;c.height=sh;c.getContext('2d').putImageData(im,0,0);nctx.clearRect(0,0,w,h);nctx.imageSmoothingEnabled=false;nctx.drawImage(c,0,0,w,h);for(let i=0;i<13;i++){nctx.fillStyle=`rgba(255,255,255,${Math.random()*.18})`;nctx.fillRect(0,Math.random()*h,w,1+Math.random()*3);}noiseRAF=requestAnimationFrame(noiseDraw);}
-  function startNoise(){if(noiseOn)return;noiseOn=true;stage.classList.add('noise-on');noiseDraw();startNoiseSound();}
-  function stopNoise(){noiseOn=false;if(noiseRAF)cancelAnimationFrame(noiseRAF);noiseRAF=0;nctx.clearRect(0,0,innerWidth,innerHeight);stage.classList.remove('noise-on');stopNoiseSound();}
-  function wave(x,mid,scale){const cw=Math.max(260,Math.min(390,innerWidth*.29)),p=((x%cw)+cw)%cw/cw,pts=[[0,0],[.16,0],[.195,-4],[.225,0],[.285,0],[.305,11],[.328,-51],[.352,20],[.375,0],[.47,0],[.515,-8],[.56,-11],[.605,-7],[.65,0],[1,0]];let i=0;while(i<pts.length-2&&p>pts[i+1][0])i++;const a=pts[i],b=pts[i+1],t=(p-a[0])/(b[0]-a[0]);return mid+(a[1]+(b[1]-a[1])*t)*scale;}
-  function segment(x1,y1,x2,y2,alpha){ecg.save();ecg.globalAlpha=alpha;ecg.beginPath();ecg.moveTo(x1,y1);ecg.lineTo(x2,y2);ecg.lineJoin='miter';ecg.lineCap='butt';ecg.strokeStyle='#39ff75';ecg.lineWidth=1.15;ecg.shadowColor='rgba(35,255,105,.8)';ecg.shadowBlur=8;ecg.stroke();ecg.restore();}
-  function draw(t){const w=innerWidth,h=innerHeight,mid=h*.53,scale=h<500?.72:1,dt=lastTime?Math.min(40,t-lastTime):16;lastTime=t;
-    ecg.save();ecg.globalCompositeOperation='destination-out';ecg.fillStyle='rgba(0,0,0,.055)';ecg.fillRect(0,0,w,h);ecg.restore();
-    if(mode==='normal'){const speed=Math.max(95,w*.24),end=traceX+speed*dt/1000,cw=Math.max(260,Math.min(390,w*.29));for(let x=traceX;x<=end;x+=2.2){const y=wave(x,mid,scale);if(prev){const alpha=Math.max(.08,1-Math.max(0,traceX-(x-w*.82))/(w*.82));segment(prev.x,prev.y,x,y,alpha);}prev={x,y};const phase=(x%cw)/cw,idx=Math.floor(x/cw);if(phase>=.328&&beatNo!==idx){beatNo=idx;beat();}}traceX=end;if(traceX>=w+2){ecg.clearRect(0,0,w,h);traceX=0;prev=null;beatNo=-1;}}
-    else {ecg.save();ecg.beginPath();ecg.moveTo(0,mid);for(let x=4;x<=w;x+=4)ecg.lineTo(x,mid+(mode==='lost'?(Math.random()-.5)*3:0));ecg.strokeStyle='rgba(255,35,45,.35)';ecg.lineWidth=3.2;ecg.shadowColor='rgba(255,20,30,.9)';ecg.shadowBlur=9;ecg.stroke();ecg.shadowBlur=0;ecg.strokeStyle='#ff3038';ecg.lineWidth=1.2;ecg.stroke();ecg.restore();}
-    requestAnimationFrame(draw);
+
+  const stage = document.getElementById("stage");
+  const ecgCanvas = document.getElementById("ecg");
+  const noiseCanvas = document.getElementById("noise");
+  const monitor = document.getElementById("monitor");
+  const bpmValue = document.getElementById("bpm-value");
+  const status = document.getElementById("status");
+  const flash = document.getElementById("flash");
+  if (!stage || !ecgCanvas || !noiseCanvas || !bpmValue || !status) {
+    console.error("필수 ECG 화면 요소를 찾지 못했습니다.");
+    return;
   }
-  function arrest(){if(mode!=='normal')return;mode='arrest';bpm.textContent='0';stage.classList.add('arrest');startNoise();}
-  async function lost(){if(mode==='lost')return;if(mode==='normal')arrest();mode='lost';stage.classList.add('signal-lost','arrest');startNoise();crack.style.opacity='.82';glass.pause();glass.currentTime=0;glass.play().catch(()=>{});try{await video.play();video.style.opacity='.72';}catch(e){console.warn('video.mp4 playback blocked until user interaction',e);}}
-  function reset(){mode='normal';stopNoise();stage.classList.remove('arrest','signal-lost','noise-on');crack.style.opacity='0';glass.pause();glass.currentTime=0;video.pause();video.currentTime=0;video.style.opacity='0';bpm.textContent='72';ecg.clearRect(0,0,innerWidth,innerHeight);traceX=0;prev=null;beatNo=-1;lastTime=0;}
-  addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey)return;const k=e.key.toLowerCase();if(k==='f'){e.preventDefault();arrest();}else if(k==='g'){e.preventDefault();lost();}else if(k==='escape'){e.preventDefault();reset();}});
-  addEventListener('pointerdown',audio,{passive:true});requestAnimationFrame(draw);
+
+  const ecg = ecgCanvas.getContext("2d");
+  const noiseCtx = noiseCanvas.getContext("2d");
+  const BPM = 72;
+  const CYCLE = 300;
+  const SPEED = 190;
+  let state = "normal"; // normal, arrest, lost
+  let xHead = 0;
+  let previous = null;
+  let lastTime = 0;
+  let lastBeat = -1;
+  let noiseRAF = 0;
+  let noiseActive = false;
+  let arrestBeepTimer = 0;
+  let audioUnlocked = false;
+
+  // Add beep.mp3 beside index.html in the project root.
+  const beepAudio = new Audio("./beep.mp3");
+  beepAudio.preload = "auto";
+  beepAudio.volume = 0.8;
+
+  const glassAudio = new Audio("./glass.mp3");
+  glassAudio.preload = "auto";
+  glassAudio.volume = 1;
+
+  const video = document.createElement("video");
+  video.src = "./video.mp4";
+  video.loop = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.muted = false;
+  Object.assign(video.style, {
+    position: "fixed", inset: "0", width: "100vw", height: "100vh",
+    objectFit: "cover", zIndex: "20", opacity: "0",
+    pointerEvents: "none", background: "#000",
+    transition: "opacity .12s"
+  });
+  document.body.appendChild(video);
+
+  const fracture = document.createElement("img");
+  fracture.src = "./cracked-glass.png";
+  fracture.alt = "";
+  Object.assign(fracture.style, {
+    position: "fixed", inset: "0", width: "100vw", height: "100vh",
+    objectFit: "fill", zIndex: "40", opacity: "0",
+    pointerEvents: "none", transition: "opacity .08s"
+  });
+  document.body.appendChild(fracture);
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    [ecgCanvas, noiseCanvas].forEach(canvas => {
+      canvas.width = Math.round(innerWidth * dpr);
+      canvas.height = Math.round(innerHeight * dpr);
+      canvas.style.width = innerWidth + "px";
+      canvas.style.height = innerHeight + "px";
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    });
+    ecg.clearRect(0, 0, innerWidth, innerHeight);
+    xHead = 0;
+    previous = null;
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  function playBeep() {
+    // A fresh audio element allows repeated short beeps without waiting for the prior one.
+    const sound = beepAudio.cloneNode();
+    sound.volume = beepAudio.volume;
+    sound.play().catch(err => console.warn("beep.mp3 재생 실패: 파일 경로와 오디오 재생 권한을 확인하세요.", err));
+  }
+
+  function playGlass() {
+    glassAudio.pause();
+    glassAudio.currentTime = 0;
+    glassAudio.play().catch(() => {});
+  }
+
+  // ECG profile: crisp, angular P-QRS-T wave.
+  function waveform(x) {
+    const p = ((x % CYCLE) + CYCLE) % CYCLE / CYCLE;
+    const points = [
+      [0.00, 0], [0.16, 0], [0.195, -4], [0.225, 0],
+      [0.285, 0], [0.305, 12], [0.328, -58], [0.352, 22],
+      [0.375, 0], [0.47, 0], [0.515, -8], [0.56, -12],
+      [0.605, -8], [0.65, 0], [1, 0]
+    ];
+    let i = 0;
+    while (i < points.length - 2 && p > points[i + 1][0]) i++;
+    const a = points[i], b = points[i + 1];
+    const t = (p - a[0]) / (b[0] - a[0]);
+    return innerHeight * 0.53 + (a[1] + (b[1] - a[1]) * t) * (innerHeight < 520 ? .75 : 1);
+  }
+
+  function line(x1, y1, x2, y2, color, alpha = 1, width = 1.35, blur = 8) {
+    ecg.save();
+    ecg.globalAlpha = alpha;
+    ecg.beginPath();
+    ecg.moveTo(x1, y1);
+    ecg.lineTo(x2, y2);
+    ecg.strokeStyle = color;
+    ecg.lineWidth = width;
+    ecg.lineCap = "butt";
+    ecg.lineJoin = "miter";
+    ecg.shadowColor = color;
+    ecg.shadowBlur = blur;
+    ecg.stroke();
+    ecg.restore();
+  }
+
+  function drawNormal(dt) {
+    // Fade the old trace gradually, leaving the drawing head crisp.
+    ecg.save();
+    ecg.globalCompositeOperation = "destination-out";
+    ecg.fillStyle = "rgba(0,0,0,0.025)";
+    ecg.fillRect(0, 0, innerWidth, innerHeight);
+    ecg.restore();
+
+    const nextX = xHead + SPEED * dt / 1000;
+    for (let x = xHead; x <= nextX; x += 2) {
+      const y = waveform(x);
+      if (previous) line(previous.x, previous.y, x, y, "#39ff70", 1, 1.35, 8);
+      previous = { x, y };
+
+      const beat = Math.floor((x + CYCLE * .328) / CYCLE);
+      const phase = ((x % CYCLE) + CYCLE) % CYCLE / CYCLE;
+      if (beat !== lastBeat && phase >= .326 && phase < .36) {
+        lastBeat = beat;
+        playBeep();
+      }
+    }
+    xHead = nextX;
+
+    // When the trace reaches the right edge, it fades out and starts a new sweep.
+    if (xHead >= innerWidth + 3) {
+      ecg.clearRect(0, 0, innerWidth, innerHeight);
+      xHead = 0;
+      previous = null;
+      lastBeat = -1;
+    }
+  }
+
+  function drawFlatline() {
+    const y = innerHeight * .53;
+    ecg.clearRect(0, 0, innerWidth, innerHeight);
+    ecg.save();
+    ecg.beginPath();
+    ecg.moveTo(0, y);
+    for (let x = 4; x <= innerWidth; x += 4) {
+      const noise = state === "lost" ? (Math.random() - .5) * 2.5 : 0;
+      ecg.lineTo(x, y + noise);
+    }
+    ecg.strokeStyle = "#ff2935";
+    ecg.lineWidth = 1.35;
+    ecg.shadowColor = "#ff1425";
+    ecg.shadowBlur = state === "lost" ? 10 : 8;
+    ecg.stroke();
+    ecg.restore();
+  }
+
+  function animationFrame(now) {
+    const dt = lastTime ? Math.min(50, now - lastTime) : 16;
+    lastTime = now;
+    if (state === "normal") drawNormal(dt);
+    else drawFlatline();
+    requestAnimationFrame(animationFrame);
+  }
+  requestAnimationFrame(animationFrame);
+
+  function drawNoise() {
+    if (!noiseActive) return;
+    const w = innerWidth, h = innerHeight;
+    const sw = Math.max(1, Math.ceil(w / 3));
+    const sh = Math.max(1, Math.ceil(h / 3));
+    const image = noiseCtx.createImageData(sw, sh);
+    for (let i = 0; i < image.data.length; i += 4) {
+      const v = Math.random() > .5 ? 255 : 0;
+      image.data[i] = image.data[i + 1] = image.data[i + 2] = v;
+      image.data[i + 3] = 22 + Math.random() * 100;
+    }
+    const small = document.createElement("canvas");
+    small.width = sw; small.height = sh;
+    small.getContext("2d").putImageData(image, 0, 0);
+    noiseCtx.clearRect(0, 0, w, h);
+    noiseCtx.imageSmoothingEnabled = false;
+    noiseCtx.drawImage(small, 0, 0, w, h);
+    for (let i = 0; i < 12; i++) {
+      const y = Math.random() * h;
+      noiseCtx.fillStyle = `rgba(255,255,255,${Math.random() * .2})`;
+      noiseCtx.fillRect(0, y, w, 1 + Math.random() * 3);
+    }
+    if (state === "lost" && Math.random() < .28) {
+      const y = Math.random() * h, bh = 2 + Math.random() * 18;
+      noiseCtx.drawImage(noiseCanvas, 0, y, w, bh, (Math.random() - .5) * 34, y, w, bh);
+    }
+    noiseRAF = requestAnimationFrame(drawNoise);
+  }
+
+  function startNoise() {
+    if (noiseActive) return;
+    noiseActive = true;
+    stage.classList.add("noise-on");
+    drawNoise();
+  }
+
+  function stopNoise() {
+    noiseActive = false;
+    if (noiseRAF) cancelAnimationFrame(noiseRAF);
+    noiseRAF = 0;
+    noiseCtx.clearRect(0, 0, innerWidth, innerHeight);
+    stage.classList.remove("noise-on");
+  }
+
+  function startArrest() {
+    if (state !== "normal") return;
+    state = "arrest";
+    bpmValue.textContent = "0";
+    if (monitor) monitor.classList.add("arrest");
+    startNoise();
+
+    // During arrest, repeat beep.mp3 every 500ms until G is pressed.
+    playBeep();
+    arrestBeepTimer = window.setInterval(playBeep, 500);
+  }
+
+  async function startSignalLost() {
+    if (state === "lost") return;
+    if (state === "normal") startArrest();
+    state = "lost";
+
+    if (arrestBeepTimer) {
+      clearInterval(arrestBeepTimer);
+      arrestBeepTimer = 0;
+    }
+
+    stage.classList.add("signal-lost");
+    if (monitor) monitor.style.display = "none";
+    status.textContent = "SIGNAL LOST";
+    fracture.style.opacity = ".78";
+    playGlass();
+
+    try {
+      video.currentTime = 0;
+      await video.play();
+      video.style.opacity = ".58";
+    } catch (error) {
+      console.error("video.mp4 재생 실패:", error);
+    }
+  }
+
+  function resetAll() {
+    state = "normal";
+    if (arrestBeepTimer) clearInterval(arrestBeepTimer);
+    arrestBeepTimer = 0;
+    stopNoise();
+    stage.classList.remove("signal-lost");
+    if (monitor) {
+      monitor.style.display = "";
+      monitor.classList.remove("arrest");
+    }
+    bpmValue.textContent = String(BPM);
+    status.textContent = "";
+    fracture.style.opacity = "0";
+    glassAudio.pause();
+    glassAudio.currentTime = 0;
+    video.pause();
+    video.currentTime = 0;
+    video.style.opacity = "0";
+    ecg.clearRect(0, 0, innerWidth, innerHeight);
+    xHead = 0;
+    previous = null;
+    lastBeat = -1;
+    lastTime = 0;
+  }
+
+  addEventListener("keydown", event => {
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "f") {
+      event.preventDefault();
+      startArrest();
+    } else if (key === "g") {
+      event.preventDefault();
+      startSignalLost();
+    } else if (key === "escape") {
+      event.preventDefault();
+      resetAll();
+    }
+  });
+
+  // Unlock audio after the first user gesture.
+  addEventListener("pointerdown", () => {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    beepAudio.play().then(() => {
+      beepAudio.pause();
+      beepAudio.currentTime = 0;
+    }).catch(() => {});
+  }, { once: true });
+
+  beepAudio.addEventListener("error", () => {
+    console.error("beep.mp3를 찾을 수 없습니다. index.html과 같은 폴더에 beep.mp3를 넣어주세요.");
+  });
 })();
