@@ -23,7 +23,6 @@
   const SPEED = 190;
 
   let state = "normal";
-  let videoVisible = false;
   let xHead = 0;
   let previous = null;
   let lastTime = 0;
@@ -40,8 +39,12 @@
   let staticNoiseSource = null;
   let staticNoiseGain = null;
   let staticNoiseFilter = null;
+  let staticNoiseStarting = false;
 
-  // Audio
+  // Video toggle state
+  let videoVisible = false;
+
+  // Add beep.mp3 beside index.html.
   const beepAudio = new Audio("./beep.mp3");
   beepAudio.preload = "auto";
   beepAudio.volume = 0.8;
@@ -66,6 +69,7 @@
     objectFit: "cover",
     zIndex: "60",
     opacity: "0",
+    display: "none",
     pointerEvents: "none",
     background: "#000",
     transition: "opacity 1.5s ease-in-out"
@@ -184,7 +188,7 @@
       continuousBeepGain = gain;
 
     } catch (err) {
-      console.warn("연속 심박음 재생 실패:", err);
+      console.warn("연속 beep.mp3 재생 실패:", err);
     }
   }
 
@@ -213,6 +217,12 @@
 
   // Static noise audio
   async function startStaticNoiseAudio() {
+    if (staticNoiseStarting || staticNoiseSource) return;
+
+    if (state !== "arrest" && state !== "lost") return;
+
+    staticNoiseStarting = true;
+
     try {
       const AudioContextClass =
         window.AudioContext || window.webkitAudioContext;
@@ -232,6 +242,7 @@
         return;
       }
 
+      // Generate continuous radio/static noise
       const duration = 2;
 
       const buffer = audioContext.createBuffer(
@@ -273,6 +284,8 @@
 
     } catch (err) {
       console.warn("치지직 노이즈 사운드 재생 실패:", err);
+    } finally {
+      staticNoiseStarting = false;
     }
   }
 
@@ -297,50 +310,57 @@
     }
   }
 
-  // Video toggle
+  // Video toggle: S key
   async function startVideo() {
     if (videoVisible) {
-      // Second S: Fade out
+      // Second S: Fade out completely
       videoVisible = false;
       video.style.opacity = "0";
       return;
     }
 
-    // First / third S: Fade in
+    // First / third S: Show video
     videoVisible = true;
-    video.currentTime = 0;
+
+    video.style.display = "block";
     video.style.opacity = "0";
+
+    video.currentTime = 0;
 
     try {
       await video.play();
 
       requestAnimationFrame(() => {
         if (videoVisible) {
+          // Fade in over 1.5 seconds
           // Final opacity = 0.5
           video.style.opacity = "0.5";
         }
       });
 
     } catch (error) {
+      console.error("video.mp4 재생 실패:", error);
+
       videoVisible = false;
       video.style.opacity = "0";
-
-      console.error("video.mp4 재생 실패:", error);
+      video.style.display = "none";
     }
   }
 
-  // Stop video after fade-out finishes
+  // Completely hide video after fade-out
   video.addEventListener("transitionend", event => {
     if (
       event.propertyName === "opacity" &&
-      !videoVisible
+      !videoVisible &&
+      video.style.opacity === "0"
     ) {
       video.pause();
       video.currentTime = 0;
+      video.style.display = "none";
     }
   });
 
-  // ECG waveform
+  // ECG profile
   function waveform(x) {
     const p =
       ((x % CYCLE) + CYCLE) % CYCLE / CYCLE;
@@ -355,7 +375,10 @@
 
     let i = 0;
 
-    while (i < points.length - 2 && p > points[i + 1][0]) {
+    while (
+      i < points.length - 2 &&
+      p > points[i + 1][0]
+    ) {
       i++;
     }
 
@@ -448,6 +471,7 @@
     const y = innerHeight * 0.53;
 
     ecg.clearRect(0, 0, innerWidth, innerHeight);
+
     ecg.save();
     ecg.beginPath();
     ecg.moveTo(0, y);
@@ -551,7 +575,6 @@
 
     noiseActive = true;
     stage.classList.add("noise-on");
-
     drawNoise();
   }
 
@@ -583,9 +606,10 @@
     }
 
     startNoise();
+
     startContinuousBeep();
 
-    // F에서도 치지직 소리 재생
+    // F also plays static noise
     startStaticNoiseAudio();
   }
 
@@ -608,6 +632,7 @@
     }
 
     status.textContent = "SIGNAL LOST";
+
     fracture.style.opacity = "0.78";
 
     playGlass();
@@ -637,10 +662,12 @@
     glassAudio.pause();
     glassAudio.currentTime = 0;
 
+    // Immediately hide video
     videoVisible = false;
     video.pause();
     video.currentTime = 0;
     video.style.opacity = "0";
+    video.style.display = "none";
 
     ecg.clearRect(
       0, 0, innerWidth, innerHeight
