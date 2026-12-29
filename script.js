@@ -29,6 +29,9 @@
   let beepBufferPromise = null;
   let continuousBeepSource = null;
   let continuousBeepGain = null;
+  let staticNoiseSource = null;
+  let staticNoiseGain = null;
+  let staticNoiseFilter = null;
 
   // Add beep.mp3 beside index.html in the project root.
   const beepAudio = new Audio("./beep.mp3");
@@ -138,6 +141,68 @@
     glassAudio.pause();
     glassAudio.currentTime = 0;
     glassAudio.play().catch(() => {});
+  }
+
+  async function startStaticNoiseAudio() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!audioContext) audioContext = new AudioContextClass();
+      await audioContext.resume();
+      if (state !== "lost" || staticNoiseSource) return;
+
+      // Generate continuous broadband radio/static noise in the browser.
+      const duration = 2;
+      const buffer = audioContext.createBuffer(1, audioContext.sampleRate * duration, audioContext.sampleRate);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < channel.length; i++) {
+        channel[i] = (Math.random() * 2 - 1) * (Math.random() < 0.16 ? 1 : 0.42);
+      }
+      const source = audioContext.createBufferSource();
+      const filter = audioContext.createBiquadFilter();
+      const gain = audioContext.createGain();
+      source.buffer = buffer;
+      source.loop = true;
+      filter.type = "highpass";
+      filter.frequency.value = 650;
+      filter.Q.value = 0.7;
+      gain.gain.value = 0.22;
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioContext.destination);
+      source.start();
+      staticNoiseSource = source;
+      staticNoiseFilter = filter;
+      staticNoiseGain = gain;
+    } catch (err) {
+      console.warn("치지직 노이즈 사운드 재생 실패:", err);
+    }
+  }
+
+  function stopStaticNoiseAudio() {
+    if (staticNoiseSource) {
+      try { staticNoiseSource.stop(); } catch (_) {}
+      staticNoiseSource.disconnect();
+      staticNoiseSource = null;
+    }
+    if (staticNoiseFilter) {
+      staticNoiseFilter.disconnect();
+      staticNoiseFilter = null;
+    }
+    if (staticNoiseGain) {
+      staticNoiseGain.disconnect();
+      staticNoiseGain = null;
+    }
+  }
+
+  async function startVideo() {
+    try {
+      video.currentTime = 0;
+      video.style.opacity = ".58";
+      await video.play();
+    } catch (error) {
+      console.error("video.mp4 재생 실패:", error);
+    }
   }
 
   // ECG profile: crisp, angular P-QRS-T wave.
@@ -298,19 +363,13 @@
     status.textContent = "SIGNAL LOST";
     fracture.style.opacity = ".78";
     playGlass();
-
-    try {
-      video.currentTime = 0;
-      await video.play();
-      video.style.opacity = ".58";
-    } catch (error) {
-      console.error("video.mp4 재생 실패:", error);
-    }
+    startStaticNoiseAudio();
   }
 
   function resetAll() {
     state = "normal";
     stopContinuousBeep();
+    stopStaticNoiseAudio();
     stopNoise();
     stage.classList.remove("signal-lost");
     if (monitor) {
@@ -341,6 +400,9 @@
     } else if (key === "g") {
       event.preventDefault();
       startSignalLost();
+    } else if (key === "s") {
+      event.preventDefault();
+      startVideo();
     } else if (key === "escape") {
       event.preventDefault();
       resetAll();
