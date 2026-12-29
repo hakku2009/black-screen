@@ -16,7 +16,7 @@
   const ecg = ecgCanvas.getContext("2d");
   const noiseCtx = noiseCanvas.getContext("2d");
   const BPM = 72;
-  const CYCLE = 380;
+  const CYCLE = 300;
   const SPEED = 190;
   let state = "normal"; // normal, arrest, lost
   let xHead = 0;
@@ -25,9 +25,10 @@
   let lastBeat = -1;
   let noiseRAF = 0;
   let noiseActive = false;
-  let arrestBeepTimer = 0;
-  let arrestBeepCount = 0;
-  let audioUnlocked = false;
+  let audioContext = null;
+  let beepBufferPromise = null;
+  let continuousBeepSource = null;
+  let continuousBeepGain = null;
 
   // Add beep.mp3 beside index.html in the project root.
   const beepAudio = new Audio("./beep.mp3");
@@ -79,11 +80,58 @@
   addEventListener("resize", resize);
   resize();
 
-  function playBeep(volume = beepAudio.volume) {
-    // A fresh audio element allows repeated short beeps without waiting for the prior one.
+  function playBeep() {
+    // Normal heartbeat: play one short beep at each R peak.
     const sound = beepAudio.cloneNode();
-    sound.volume = Math.max(0, Math.min(1, volume));
+    sound.volume = 0.8;
     sound.play().catch(err => console.warn("beep.mp3 재생 실패: 파일 경로와 오디오 재생 권한을 확인하세요.", err));
+  }
+
+  async function startContinuousBeep() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) throw new Error("Web Audio API를 지원하지 않는 브라우저입니다.");
+      if (!audioContext) audioContext = new AudioContextClass();
+      await audioContext.resume();
+      if (!beepBufferPromise) {
+        beepBufferPromise = fetch("./beep.mp3")
+          .then(response => {
+            if (!response.ok) throw new Error("beep.mp3 파일을 불러오지 못했습니다.");
+            return response.arrayBuffer();
+          })
+          .then(data => audioContext.decodeAudioData(data));
+      }
+      const buffer = await beepBufferPromise;
+      if (state !== "arrest") return;
+      stopContinuousBeep();
+      const source = audioContext.createBufferSource();
+      const gain = audioContext.createGain();
+      source.buffer = buffer;
+      source.loop = true;
+      source.loopStart = 0;
+      source.loopEnd = buffer.duration;
+      gain.gain.setValueAtTime(0.25, audioContext.currentTime);
+      gain.gain.linearRampToValueAtTime(1, audioContext.currentTime + 5);
+      source.connect(gain);
+      gain.connect(audioContext.destination);
+      source.start();
+      continuousBeepSource = source;
+      continuousBeepGain = gain;
+    } catch (err) {
+      console.warn("연속 beep.mp3 재생 실패:", err);
+    }
+  }
+
+  function stopContinuousBeep() {
+    if (continuousBeepSource) {
+      try { continuousBeepSource.stop(); } catch (_) {}
+      continuousBeepSource.disconnect();
+      continuousBeepSource = null;
+    }
+    if (continuousBeepGain) {
+      continuousBeepGain.disconnect();
+      continuousBeepGain = null;
+    }
   }
 
   function playGlass() {
@@ -96,10 +144,10 @@
   function waveform(x) {
     const p = ((x % CYCLE) + CYCLE) % CYCLE / CYCLE;
     const points = [
-      [0.00, 0], [0.16, 0], [0.195, -5], [0.225, 0],
-      [0.285, 0], [0.305, 14], [0.328, -68], [0.352, 25],
-      [0.375, 0], [0.47, 0], [0.515, -9], [0.56, -14],
-      [0.605, -9], [0.65, 0], [1, 0]
+      [0.00, 0], [0.16, 0], [0.195, -7], [0.225, 0],
+      [0.285, 0], [0.305, 19], [0.328, -96], [0.352, 34],
+      [0.375, 0], [0.47, 0], [0.515, -12], [0.56, -21],
+      [0.605, -12], [0.65, 0], [1, 0]
     ];
     let i = 0;
     while (i < points.length - 2 && p > points[i + 1][0]) i++;
@@ -234,15 +282,8 @@
     if (monitor) monitor.classList.add("arrest");
     startNoise();
 
-    // During arrest, beep every 200ms and increase its volume gradually.
-    arrestBeepCount = 0;
-    const risingBeep = () => {
-      const volume = Math.min(1, 0.28 + arrestBeepCount * 0.08);
-      playBeep(volume);
-      arrestBeepCount += 1;
-    };
-    risingBeep();
-    arrestBeepTimer = window.setInterval(risingBeep, 200);
+    // Loop the same beep.mp3 audio continuously; its volume rises over five seconds.
+    startContinuousBeep();
   }
 
   async function startSignalLost() {
@@ -250,10 +291,7 @@
     if (state === "normal") startArrest();
     state = "lost";
 
-    if (arrestBeepTimer) {
-      clearInterval(arrestBeepTimer);
-      arrestBeepTimer = 0;
-    }
+    stopContinuousBeep();
 
     stage.classList.add("signal-lost");
     if (monitor) monitor.style.display = "none";
@@ -272,9 +310,7 @@
 
   function resetAll() {
     state = "normal";
-    if (arrestBeepTimer) clearInterval(arrestBeepTimer);
-    arrestBeepTimer = 0;
-    arrestBeepCount = 0;
+    stopContinuousBeep();
     stopNoise();
     stage.classList.remove("signal-lost");
     if (monitor) {
@@ -310,16 +346,6 @@
       resetAll();
     }
   });
-
-  // Unlock audio after the first user gesture.
-  addEventListener("pointerdown", () => {
-    if (audioUnlocked) return;
-    audioUnlocked = true;
-    beepAudio.play().then(() => {
-      beepAudio.pause();
-      beepAudio.currentTime = 0;
-    }).catch(() => {});
-  }, { once: true });
 
   beepAudio.addEventListener("error", () => {
     console.error("beep.mp3를 찾을 수 없습니다. index.html과 같은 폴더에 beep.mp3를 넣어주세요.");
