@@ -230,15 +230,6 @@ function drawCrackLine(x1, y1, x2, y2, width = 2) {
   fractureCtx.lineWidth = width + 5;
   fractureCtx.stroke();
 
-  // 푸른 유리 테두리
-  fractureCtx.beginPath();
-  fractureCtx.moveTo(x1, y1);
-  fractureCtx.lineTo(x2, y2);
-  fractureCtx.strokeStyle = "rgba(110,205,255,0.9)";
-  fractureCtx.lineWidth = width + 1;
-  fractureCtx.shadowColor = "#80dfff";
-  fractureCtx.shadowBlur = 9;
-  fractureCtx.stroke();
 
   // 밝은 중심선
   fractureCtx.beginPath();
