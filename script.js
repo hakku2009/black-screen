@@ -4,52 +4,205 @@
 
   const stage = document.getElementById("stage");
   const noiseCanvas = document.getElementById("noise");
-  const fractureCanvas = document.getElementById("fracture");
-  const noiseCtx = noiseCanvas.getContext("2d", { alpha: true });
-  const fractureCtx = fractureCanvas.getContext("2d");
   const status = document.getElementById("status");
   const flash = document.getElementById("flash");
 
-  let noiseFrame = 0;
+  if (!stage || !noiseCanvas) {
+    console.error("필요한 HTML 요소를 찾을 수 없습니다.");
+    return;
+  }
+
+  const noiseCtx = noiseCanvas.getContext("2d");
+
   let noiseActive = false;
   let fractureActive = false;
+  let noiseFrame = 0;
   let audioContext = null;
 
+  // 액정 파손 이미지 오버레이 생성
+  const fractureOverlay = document.createElement("img");
+  fractureOverlay.src = "cracked-glass.png";
+  fractureOverlay.alt = "";
+  fractureOverlay.draggable = false;
+
+  Object.assign(fractureOverlay.style, {
+    position: "fixed",
+    inset: "0",
+    width: "100vw",
+    height: "100vh",
+    objectFit: "cover",
+    objectPosition: "center",
+    zIndex: "9998",
+    pointerEvents: "none",
+    opacity: "0",
+    transition: "opacity 0.12s ease",
+    userSelect: "none"
+  });
+
+  document.body.appendChild(fractureOverlay);
+
+  // 화면 크기 조절
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    for (const canvas of [noiseCanvas, fractureCanvas]) {
-      canvas.width = Math.floor(innerWidth * dpr);
-      canvas.height = Math.floor(innerHeight * dpr);
-      canvas.style.width = innerWidth + "px";
-      canvas.style.height = innerHeight + "px";
-    }
+    noiseCanvas.width = Math.floor(innerWidth * dpr);
+    noiseCanvas.height = Math.floor(innerHeight * dpr);
+
+    noiseCanvas.style.width = innerWidth + "px";
+    noiseCanvas.style.height = innerHeight + "px";
 
     noiseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    fractureCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  addEventListener("resize", resize);
+  window.addEventListener("resize", resize);
   resize();
 
-  function setStatus(message) {
-    status.textContent = message;
-  }
-
   function updateStatus() {
+    if (!status) return;
+
     if (fractureActive) {
-      setStatus("SIGNAL LOST");
+      status.textContent = "SYSTEM BREACH";
     } else if (noiseActive) {
-      setStatus("SIGNAL LOST");
+      status.textContent = "SIGNAL INTERFERENCE";
     } else {
-      setStatus("SIGNAL LOST");
+      status.textContent = "SIGNAL LOST";
     }
   }
 
-  // ==============================
-  // F : TV 노이즈
-  // ==============================
+  // 오디오 초기화
+  function getAudio() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
 
+    if (!AudioCtx) return null;
+
+    if (!audioContext) {
+      audioContext = new AudioCtx();
+    }
+
+    if (audioContext.state === "suspended") {
+      audioContext.resume();
+    }
+
+    return audioContext;
+  }
+
+  // TV 노이즈 소리
+  function playStaticSound() {
+    const ctx = getAudio();
+    if (!ctx) return;
+
+    const duration = 0.32;
+
+    const buffer = ctx.createBuffer(
+      1,
+      Math.floor(ctx.sampleRate * duration),
+      ctx.sampleRate
+    );
+
+    const data = buffer.getChannelData(0);
+
+    for (let i = 0; i < data.length; i++) {
+      data[i] = (Math.random() * 2 - 1) * 0.22;
+    }
+
+    const source = ctx.createBufferSource();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    source.buffer = buffer;
+    filter.type = "highpass";
+    filter.frequency.value = 900;
+
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    source.start();
+    source.stop(ctx.currentTime + duration);
+  }
+
+  // 유리 깨지는 소리
+  function playGlassBreak() {
+    const ctx = getAudio();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+
+    const master = ctx.createGain();
+
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.48, now + 0.008);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+
+    master.connect(ctx.destination);
+
+    const noiseBuffer = ctx.createBuffer(
+      1,
+      ctx.sampleRate,
+      ctx.sampleRate
+    );
+
+    const channel = noiseBuffer.getChannelData(0);
+
+    for (let i = 0; i < channel.length; i++) {
+      channel[i] = Math.random() * 2 - 1;
+    }
+
+    const burst = ctx.createBufferSource();
+    burst.buffer = noiseBuffer;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 1700;
+
+    const burstGain = ctx.createGain();
+
+    burstGain.gain.setValueAtTime(0.65, now);
+    burstGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    burst.connect(hp);
+    hp.connect(burstGain);
+    burstGain.connect(master);
+
+    burst.start(now);
+    burst.stop(now + 0.24);
+
+    [620, 940, 1380, 1860, 2470].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now + i * 0.012);
+
+      osc.frequency.exponentialRampToValueAtTime(
+        freq * (0.72 + Math.random() * 0.25),
+        now + 0.5 + i * 0.04
+      );
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(
+        0.11 / (i + 1),
+        now + 0.012
+      );
+
+      gain.gain.exponentialRampToValueAtTime(
+        0.0001,
+        now + 0.85 + i * 0.06
+      );
+
+      osc.connect(gain);
+      gain.connect(master);
+
+      osc.start(now);
+      osc.stop(now + 1.0);
+    });
+  }
+
+  // 노이즈 화면 생성
   function drawNoise() {
     if (!noiseActive) return;
 
@@ -74,14 +227,16 @@
     }
 
     const small = document.createElement("canvas");
+
     small.width = Math.ceil(w / 3);
     small.height = Math.ceil(h / 3);
+
     small.getContext("2d").putImageData(image, 0, 0);
 
     noiseCtx.imageSmoothingEnabled = false;
     noiseCtx.drawImage(small, 0, 0, w, h);
 
-    // 가로 간섭 줄
+    // 가로 노이즈 줄
     for (let i = 0; i < 9; i++) {
       const y = Math.random() * h;
       const bandH = 1 + Math.random() * 5;
@@ -92,7 +247,7 @@
       noiseCtx.fillRect(0, y, w, bandH);
     }
 
-    // 순간적인 화면 찢어짐
+    // 화면 신호 깨짐
     if (Math.random() < 0.22) {
       const y = Math.random() * h;
       const bandH = 2 + Math.random() * 18;
@@ -107,14 +262,7 @@
     noiseFrame = requestAnimationFrame(drawNoise);
   }
 
-  function toggleNoise() {
-    if (noiseActive) {
-      stopNoise();
-    } else {
-      startNoise();
-    }
-  }
-
+  // 노이즈 켜기
   function startNoise() {
     if (noiseActive) return;
 
@@ -123,12 +271,13 @@
     stage.classList.add("noise-on");
     stage.classList.remove("hide-ui");
 
-    updateStatus();
-
     drawNoise();
     playStaticSound();
+
+    updateStatus();
   }
 
+  // 노이즈 끄기
   function stopNoise() {
     noiseActive = false;
 
@@ -141,356 +290,75 @@
     updateStatus();
   }
 
-  // ==============================
-  // 오디오
-  // ==============================
-
-  function getAudio() {
-    const AudioCtx =
-      window.AudioContext || window.webkitAudioContext;
-
-    if (!AudioCtx) return null;
-
-    if (!audioContext) {
-      audioContext = new AudioCtx();
-    }
-
-    if (audioContext.state === "suspended") {
-      audioContext.resume();
-    }
-
-    return audioContext;
-  }
-
-  function playStaticSound() {
-    const ctx = getAudio();
-    if (!ctx) return;
-
-    const duration = 0.32;
-
-    const buffer = ctx.createBuffer(
-      1,
-      Math.floor(ctx.sampleRate * duration),
-      ctx.sampleRate
-    );
-
-    const data = buffer.getChannelData(0);
-
-    for (let i = 0; i < data.length; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.22;
-    }
-
-    const source = ctx.createBufferSource();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-
-    source.buffer = buffer;
-
-    filter.type = "highpass";
-    filter.frequency.value = 900;
-
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(
-      0.12,
-      ctx.currentTime + 0.025
-    );
-    gain.gain.exponentialRampToValueAtTime(
-      0.0001,
-      ctx.currentTime + duration
-    );
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(ctx.destination);
-
-    source.start();
-    source.stop(ctx.currentTime + duration);
-  }
-
-  function playGlassBreak() {
-    const ctx = getAudio();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-
-    const master = ctx.createGain();
-
-    master.gain.setValueAtTime(0.0001, now);
-    master.gain.exponentialRampToValueAtTime(
-      0.48,
-      now + 0.008
-    );
-    master.gain.exponentialRampToValueAtTime(
-      0.0001,
-      now + 1.25
-    );
-
-    master.connect(ctx.destination);
-
-    // 유리 파열 노이즈
-    const noiseBuffer = ctx.createBuffer(
-      1,
-      ctx.sampleRate,
-      ctx.sampleRate
-    );
-
-    const channel = noiseBuffer.getChannelData(0);
-
-    for (let i = 0; i < channel.length; i++) {
-      channel[i] = Math.random() * 2 - 1;
-    }
-
-    const burst = ctx.createBufferSource();
-    burst.buffer = noiseBuffer;
-
-    const hp = ctx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 1700;
-
-    const burstGain = ctx.createGain();
-
-    burstGain.gain.setValueAtTime(0.65, now);
-    burstGain.gain.exponentialRampToValueAtTime(
-      0.001,
-      now + 0.22
-    );
-
-    burst.connect(hp);
-    hp.connect(burstGain);
-    burstGain.connect(master);
-
-    burst.start(now);
-    burst.stop(now + 0.24);
-
-    // 유리 조각의 고음
-    [620, 940, 1380, 1860, 2470].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-
-      osc.type = "triangle";
-
-      osc.frequency.setValueAtTime(freq, now + i * 0.012);
-
-      osc.frequency.exponentialRampToValueAtTime(
-        freq * (0.72 + Math.random() * 0.25),
-        now + 0.5 + i * 0.04
-      );
-
-      g.gain.setValueAtTime(0.0001, now);
-
-      g.gain.exponentialRampToValueAtTime(
-        0.11 / (i + 1),
-        now + 0.012
-      );
-
-      g.gain.exponentialRampToValueAtTime(
-        0.0001,
-        now + 0.85 + i * 0.06
-      );
-
-      osc.connect(g);
-      g.connect(master);
-
-      osc.start(now);
-      osc.stop(now + 1.0);
-    });
-  }
-
-  // ==============================
-  // G : 유리 파손
-  // ==============================
-
-  function line(ctx, points, color, width = 1) {
-    ctx.beginPath();
-
-    ctx.moveTo(points[0][0], points[0][1]);
-
-    for (let i = 1; i < points.length; i++) {
-      ctx.lineTo(points[i][0], points[i][1]);
-    }
-
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.stroke();
-  }
-
-  function drawFracture() {
-    const w = innerWidth;
-    const h = innerHeight;
-
-    const cx = w * (0.42 + Math.random() * 0.16);
-    const cy = h * (0.42 + Math.random() * 0.16);
-
-    fractureCtx.clearRect(0, 0, w, h);
-
-    fractureCtx.fillStyle = "rgba(0,0,0,.08)";
-    fractureCtx.fillRect(0, 0, w, h);
-
-    const rays = 18;
-
-    for (let i = 0; i < rays; i++) {
-      const a =
-        (Math.PI * 2 * i / rays) +
-        (Math.random() - 0.5) * 0.22;
-
-      const length =
-        Math.hypot(w, h) * (0.28 + Math.random() * 0.42);
-
-      const pts = [[cx, cy]];
-
-      let x = cx;
-      let y = cy;
-
-      const segments = 4 + Math.floor(Math.random() * 5);
-
-      for (let j = 1; j <= segments; j++) {
-        const d = length / segments;
-        const bend = (Math.random() - 0.5) * 34;
-
-        x +=
-          Math.cos(a) * d +
-          Math.cos(a + Math.PI / 2) * bend;
-
-        y +=
-          Math.sin(a) * d +
-          Math.sin(a + Math.PI / 2) * bend;
-
-        pts.push([x, y]);
-      }
-
-      line(
-        fractureCtx,
-        pts,
-        "rgba(255,255,255,.88)",
-        1.15
-      );
-
-      line(
-        fractureCtx,
-        pts.map(([px, py]) => [px + 1.5, py + 1.5]),
-        "rgba(120,170,190,.35)",
-        2.2
-      );
-
-      // 작은 가지 균열
-      if (Math.random() < 0.8) {
-        const p =
-          pts[Math.floor(1 + Math.random() * (pts.length - 1))];
-
-        const branchA =
-          a +
-          (Math.random() < 0.5 ? -1 : 1) *
-          (0.55 + Math.random() * 0.65);
-
-        line(
-          fractureCtx,
-          [
-            p,
-            [
-              p[0] + Math.cos(branchA) * 35,
-              p[1] + Math.sin(branchA) * 35
-            ]
-          ],
-          "rgba(255,255,255,.7)",
-          0.8
-        );
-      }
-    }
-
-    // 중앙 충격 원 (기존보다 조금 크게)
-    fractureCtx.beginPath();
-    fractureCtx.arc(cx, cy, 6, 0, Math.PI * 2);
-
-    fractureCtx.fillStyle = "rgba(255,255,255,.95)";
-    fractureCtx.fill();
-
-    // 원래의 파손 흔적
-    for (let i = 0; i < 12; i++) {
-      const y = Math.random() * h;
-      const x = Math.random() * w;
-
-      fractureCtx.fillStyle =
-        i % 2
-          ? "rgba(255,255,255,.15)"
-          : "rgba(100,210,255,.12)";
-
-      fractureCtx.fillRect(
-        x,
-        y,
-        20 + Math.random() * 100,
-        1 + Math.random() * 3
-      );
+  // F 키 토글
+  function toggleNoise() {
+    if (noiseActive) {
+      stopNoise();
+    } else {
+      startNoise();
     }
   }
 
+  // 액정 파손 효과
   function startFracture() {
-    // F 노이즈는 끄지 않음
-    stage.classList.remove("hide-ui");
+    if (fractureActive) return;
 
     fractureActive = true;
 
-    updateStatus();
-
-    fractureCanvas.style.opacity = "1";
-
-    drawFracture();
-    playGlassBreak();
-
-    // 순간 섬광만 재생
-    flash.animate(
-      [
-        { opacity: 0 },
-        { opacity: 0.9, offset: 0.035 },
-        { opacity: 0 }
-      ],
-      {
-        duration: 190,
-        easing: "ease-out"
-      }
-    );
-
-    // 균열은 자동으로 사라지지 않음
-    // ESC를 누를 때까지 계속 유지
-  }
-
-  // ==============================
-  // ESC : 전체 초기화
-  // ==============================
-
-  function reset() {
-    stopNoise();
-
-    fractureActive = false;
-
-    fractureCtx.clearRect(
-      0,
-      0,
-      innerWidth,
-      innerHeight
-    );
-
-    fractureCanvas.style.opacity = "0";
-
     stage.classList.remove("hide-ui");
 
-    flash.style.opacity = "0";
+    // 투명한 파손 이미지 표시
+    fractureOverlay.style.opacity = "1";
+
+    // 깨지는 순간 플래시
+    if (flash) {
+      flash.animate(
+        [
+          { opacity: 0 },
+          { opacity: 0.9, offset: 0.035 },
+          { opacity: 0 }
+        ],
+        {
+          duration: 190,
+          easing: "ease-out"
+        }
+      );
+    }
+
+    playGlassBreak();
+    updateStatus();
+  }
+
+  // 액정 파손 해제
+  function stopFracture() {
+    fractureActive = false;
+
+    fractureOverlay.style.opacity = "0";
 
     updateStatus();
   }
 
-  // ==============================
-  // 키보드 입력
-  // ==============================
+  // 전체 초기화
+  function reset() {
+    stopNoise();
+    stopFracture();
 
-  addEventListener("keydown", (event) => {
+    noiseCtx.clearRect(0, 0, innerWidth, innerHeight);
+
+    stage.classList.remove("hide-ui");
+    stage.classList.remove("noise-on");
+
+    updateStatus();
+  }
+
+  // 키보드 조작
+  window.addEventListener("keydown", (event) => {
     if (
       event.repeat ||
       event.ctrlKey ||
       event.altKey ||
       event.metaKey
-    ) {
-      return;
-    }
+    ) return;
 
     const key = event.key.toLowerCase();
 
@@ -510,9 +378,11 @@
     }
   });
 
-  // 오디오 잠금 해제
+  // 브라우저 오디오 잠금 해제
   stage.addEventListener("pointerdown", () => {
     getAudio();
   });
+
+  updateStatus();
 
 })();
