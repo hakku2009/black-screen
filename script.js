@@ -61,9 +61,9 @@
     if (!status) return;
 
     if (fractureActive) {
-      status.textContent = "SYSTEM BREACH";
+      status.textContent = "SIGNAL LOST";
     } else if (noiseActive) {
-      status.textContent = "SIGNAL INTERFERENCE";
+      status.textContent = "SIGNAL LOST";
     } else {
       status.textContent = "SIGNAL LOST";
     }
