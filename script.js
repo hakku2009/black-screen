@@ -224,7 +224,7 @@
     stopImagePop();
     clearTimeout(fractureTimer);
     stage.classList.remove("hide-ui");
-    setStatus("SYSTEM BREACH");
+    setStatus("");
     fractureCanvas.style.opacity = "1";
     drawFracture();
     playGlassBreak();
