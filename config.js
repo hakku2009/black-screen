@@ -1,5 +1,12 @@
 window.EFFECT_CONFIG = {
   videoPath: "./27519-364430915_medium.mp4",
+  imagePath: "./trigger-image.jpg",
+
   videoMuted: false,
-  noiseVolume: 0.16
+
+
+  preferVideo: true,
+
+
+  noiseVolume: 0.2
 };
