@@ -367,7 +367,7 @@
 
     stage.classList.remove("hide-ui");
 
-    fractureOverlay.style.opacity = "1";
+    fractureOverlay.style.opacity = "0.5";
 
     if (flash) {
       flash.animate(
