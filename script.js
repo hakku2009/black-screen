@@ -355,7 +355,7 @@
     fractureActive = true;
 
     // 투명한 깨진 유리 이미지를 화면 전체에 표시
-    fractureOverlay.style.opacity = "1";
+    fractureOverlay.style.opacity = "0.7";
 
     if (flash) {
       flash.animate(
