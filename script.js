@@ -34,7 +34,7 @@
     objectPosition: "center",
     zIndex: "9998",
     pointerEvents: "none",
-    opacity: "0",
+    opacity: "0.3",
     transition: "opacity 0.12s ease",
     userSelect: "none"
   });
