@@ -305,9 +305,9 @@ function drawFracture() {
       fractureCtx.beginPath();
       fractureCtx.moveTo(x, y);
       fractureCtx.lineTo(nextX, nextY);
-      fractureCtx.strokeStyle = "rgba(180,225,255,0.9)";
+      fractureCtx.strokeStyle = "rgba(210,210,210,0.9)";
       fractureCtx.lineWidth = width;
-      fractureCtx.shadowColor = "#a8e5ff";
+      fractureCtx.shadowColor = "#ffffff";
       fractureCtx.shadowBlur = 5;
       fractureCtx.stroke();
 
@@ -315,7 +315,7 @@ function drawFracture() {
       fractureCtx.beginPath();
       fractureCtx.moveTo(x, y);
       fractureCtx.lineTo(nextX, nextY);
-      fractureCtx.strokeStyle = "rgba(255,255,255,0.85)";
+      fractureCtx.strokeStyle = "rgba(255,255,255,0.95)";
       fractureCtx.lineWidth = 0.8;
       fractureCtx.shadowBlur = 0;
       fractureCtx.stroke();
@@ -334,7 +334,7 @@ function drawFracture() {
         fractureCtx.beginPath();
         fractureCtx.moveTo(nextX, nextY);
         fractureCtx.lineTo(bx, by);
-        fractureCtx.strokeStyle = "rgba(190,230,255,0.85)";
+        fractureCtx.strokeStyle = "rgba(220,220,220,0.85)";
         fractureCtx.lineWidth = 1.2;
         fractureCtx.stroke();
       }
@@ -347,7 +347,7 @@ function drawFracture() {
   // 충격 중심
   fractureCtx.beginPath();
   fractureCtx.arc(cx, cy, 18, 0, Math.PI * 2);
-  fractureCtx.strokeStyle = "rgba(220,245,255,0.8)";
+  fractureCtx.strokeStyle = "rgba(255,255,255,0.8)";
   fractureCtx.lineWidth = 1.5;
   fractureCtx.stroke();
 }
