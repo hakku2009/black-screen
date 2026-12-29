@@ -23,6 +23,7 @@
   const SPEED = 190;
 
   let state = "normal";
+  let videoVisible = false;
   let xHead = 0;
   let previous = null;
   let lastTime = 0;
@@ -51,7 +52,6 @@
 
   // Video
   const video = document.createElement("video");
-
   video.src = "./video.mp4";
   video.loop = true;
   video.playsInline = true;
@@ -64,17 +64,10 @@
     width: "100vw",
     height: "100vh",
     objectFit: "cover",
-
-    // 최상위 레이어
-    zIndex: "9999",
-
-    // 처음에는 투명
+    zIndex: "60",
     opacity: "0",
-
     pointerEvents: "none",
     background: "#000",
-
-    // 1.5초 동안 부드럽게 페이드 인
     transition: "opacity 1.5s ease-in-out"
   });
 
@@ -82,7 +75,6 @@
 
   // Cracked glass
   const fracture = document.createElement("img");
-
   fracture.src = "./cracked-glass.png";
   fracture.alt = "";
 
@@ -107,7 +99,6 @@
     [ecgCanvas, noiseCanvas].forEach(canvas => {
       canvas.width = Math.round(innerWidth * dpr);
       canvas.height = Math.round(innerHeight * dpr);
-
       canvas.style.width = innerWidth + "px";
       canvas.style.height = innerHeight + "px";
 
@@ -116,7 +107,6 @@
     });
 
     ecg.clearRect(0, 0, innerWidth, innerHeight);
-
     xHead = 0;
     previous = null;
   }
@@ -218,7 +208,6 @@
   function playGlass() {
     glassAudio.pause();
     glassAudio.currentTime = 0;
-
     glassAudio.play().catch(() => {});
   }
 
@@ -236,7 +225,6 @@
 
       await audioContext.resume();
 
-      // F와 G 모두에서 사용 가능
       if (
         (state !== "arrest" && state !== "lost") ||
         staticNoiseSource
@@ -244,7 +232,6 @@
         return;
       }
 
-      // Generate radio static noise
       const duration = 2;
 
       const buffer = audioContext.createBuffer(
@@ -310,25 +297,48 @@
     }
   }
 
-  // Video start with 1.5s fade in
+  // Video toggle
   async function startVideo() {
-    try {
-      video.currentTime = 0;
-
-      // Start from fully transparent
+    if (videoVisible) {
+      // Second S: Fade out
+      videoVisible = false;
       video.style.opacity = "0";
+      return;
+    }
 
+    // First / third S: Fade in
+    videoVisible = true;
+    video.currentTime = 0;
+    video.style.opacity = "0";
+
+    try {
       await video.play();
 
-      // Trigger fade-in after playback starts
       requestAnimationFrame(() => {
-        video.style.opacity = "0.5";
+        if (videoVisible) {
+          // Final opacity = 0.5
+          video.style.opacity = "0.5";
+        }
       });
 
     } catch (error) {
+      videoVisible = false;
+      video.style.opacity = "0";
+
       console.error("video.mp4 재생 실패:", error);
     }
   }
+
+  // Stop video after fade-out finishes
+  video.addEventListener("transitionend", event => {
+    if (
+      event.propertyName === "opacity" &&
+      !videoVisible
+    ) {
+      video.pause();
+      video.currentTime = 0;
+    }
+  });
 
   // ECG waveform
   function waveform(x) {
@@ -345,23 +355,17 @@
 
     let i = 0;
 
-    while (
-      i < points.length - 2 &&
-      p > points[i + 1][0]
-    ) {
+    while (i < points.length - 2 && p > points[i + 1][0]) {
       i++;
     }
 
     const a = points[i];
     const b = points[i + 1];
-
     const t = (p - a[0]) / (b[0] - a[0]);
 
-    return (
-      innerHeight * 0.53 +
+    return innerHeight * 0.53 +
       (a[1] + (b[1] - a[1]) * t) *
-      (innerHeight < 520 ? 0.75 : 1)
-    );
+      (innerHeight < 520 ? 0.75 : 1);
   }
 
   function line(
@@ -372,32 +376,25 @@
     blur = 8
   ) {
     ecg.save();
-
     ecg.globalAlpha = alpha;
     ecg.beginPath();
-
     ecg.moveTo(x1, y1);
     ecg.lineTo(x2, y2);
-
     ecg.strokeStyle = color;
     ecg.lineWidth = width;
     ecg.lineCap = "butt";
     ecg.lineJoin = "miter";
-
     ecg.shadowColor = color;
     ecg.shadowBlur = blur;
-
     ecg.stroke();
     ecg.restore();
   }
 
   function drawNormal(dt) {
     ecg.save();
-
     ecg.globalCompositeOperation = "destination-out";
     ecg.fillStyle = "rgba(0,0,0,0.025)";
     ecg.fillRect(0, 0, innerWidth, innerHeight);
-
     ecg.restore();
 
     const nextX = xHead + SPEED * dt / 1000;
@@ -441,7 +438,6 @@
 
     if (xHead >= innerWidth + 3) {
       ecg.clearRect(0, 0, innerWidth, innerHeight);
-
       xHead = 0;
       previous = null;
       lastBeat = -1;
@@ -452,9 +448,7 @@
     const y = innerHeight * 0.53;
 
     ecg.clearRect(0, 0, innerWidth, innerHeight);
-
     ecg.save();
-
     ecg.beginPath();
     ecg.moveTo(0, y);
 
@@ -471,7 +465,6 @@
     ecg.lineWidth = 1.35;
     ecg.shadowColor = "#ff1425";
     ecg.shadowBlur = state === "lost" ? 10 : 8;
-
     ecg.stroke();
     ecg.restore();
   }
@@ -516,7 +509,6 @@
     }
 
     const small = document.createElement("canvas");
-
     small.width = sw;
     small.height = sh;
 
@@ -524,7 +516,6 @@
 
     noiseCtx.clearRect(0, 0, w, h);
     noiseCtx.imageSmoothingEnabled = false;
-
     noiseCtx.drawImage(small, 0, 0, w, h);
 
     for (let i = 0; i < 12; i++) {
@@ -559,7 +550,6 @@
     if (noiseActive) return;
 
     noiseActive = true;
-
     stage.classList.add("noise-on");
 
     drawNoise();
@@ -581,12 +571,11 @@
     stage.classList.remove("noise-on");
   }
 
-  // F: Cardiac arrest + static noise audio
+  // F: Cardiac arrest + static noise
   function startArrest() {
     if (state !== "normal") return;
 
     state = "arrest";
-
     bpmValue.textContent = "0";
 
     if (monitor) {
@@ -594,10 +583,9 @@
     }
 
     startNoise();
-
     startContinuousBeep();
 
-    // F에서도 치지직 소리 실행
+    // F에서도 치지직 소리 재생
     startStaticNoiseAudio();
   }
 
@@ -620,12 +608,9 @@
     }
 
     status.textContent = "SIGNAL LOST";
-
     fracture.style.opacity = "0.78";
 
     playGlass();
-
-    // 기존 노이즈가 있으면 중복 재생하지 않음
     startStaticNoiseAudio();
   }
 
@@ -652,6 +637,7 @@
     glassAudio.pause();
     glassAudio.currentTime = 0;
 
+    videoVisible = false;
     video.pause();
     video.currentTime = 0;
     video.style.opacity = "0";
@@ -699,7 +685,7 @@
 
   beepAudio.addEventListener("error", () => {
     console.error(
-      "beep.mp3를 찾을 수 없습니다."
+      "beep.mp3를 찾을 수 없습니다. index.html과 같은 폴더에 넣어주세요."
     );
   });
 
