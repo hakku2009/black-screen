@@ -322,7 +322,7 @@
 
       // Trigger fade-in after playback starts
       requestAnimationFrame(() => {
-        video.style.opacity = "1";
+        video.style.opacity = "0.5";
       });
 
     } catch (error) {
