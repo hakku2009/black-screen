@@ -156,63 +156,35 @@ function toggleNoise() {
 // ==============================
 
 function playGlassBreak() {
-  const AudioContextClass =
-    window.AudioContext || window.webkitAudioContext;
+    const ctx = getAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    // Layered synthesized glassy transient; no external sound file required.
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.48, now + 0.008);
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+    master.connect(ctx.destination);
 
-  if (!AudioContextClass) return;
+    const noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const channel = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < channel.length; i++) channel[i] = (Math.random() * 2 - 1);
+    const burst = ctx.createBufferSource(); burst.buffer = noiseBuffer;
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1700;
+    const burstGain = ctx.createGain();
+    burstGain.gain.setValueAtTime(0.65, now); burstGain.gain.exponentialRampToValueAtTime(0.001, now + .22);
+    burst.connect(hp); hp.connect(burstGain); burstGain.connect(master); burst.start(now); burst.stop(now + .24);
 
-  if (!glassAudio) {
-    glassAudio = new AudioContextClass();
+    [620, 940, 1380, 1860, 2470].forEach((freq, i) => {
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = "triangle"; osc.frequency.setValueAtTime(freq, now + i * .012);
+      osc.frequency.exponentialRampToValueAtTime(freq * (0.72 + Math.random() * .25), now + .5 + i * .04);
+      g.gain.setValueAtTime(.0001, now); g.gain.exponentialRampToValueAtTime(.11 / (i + 1), now + .012);
+      g.gain.exponentialRampToValueAtTime(.0001, now + .85 + i * .06);
+      osc.connect(g); g.connect(master); osc.start(now); osc.stop(now + 1.0);
+    });
   }
 
-  const ctx = glassAudio;
-  ctx.resume();
-
-  const now = ctx.currentTime;
-
-  // 고음 유리 파열음
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-
-  osc.type = "triangle";
-  osc.frequency.setValueAtTime(2800, now);
-  osc.frequency.exponentialRampToValueAtTime(250, now + 0.35);
-
-  gain.gain.setValueAtTime(0.5, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-
-  osc.start(now);
-  osc.stop(now + 0.4);
-
-  // 유리 조각이 튀는 노이즈
-  const bufferSize = ctx.sampleRate * 0.45;
-  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-
-  for (let i = 0; i < bufferSize; i++) {
-    data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-  }
-
-  const source = ctx.createBufferSource();
-  const noiseGain = ctx.createGain();
-  const filter = ctx.createBiquadFilter();
-
-  filter.type = "highpass";
-  filter.frequency.value = 1200;
-
-  noiseGain.gain.setValueAtTime(0.65, now);
-  noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-
-  source.buffer = buffer;
-  source.connect(filter);
-  filter.connect(noiseGain);
-  noiseGain.connect(ctx.destination);
-
-  source.start(now);
-}
 
 function drawCrackLine(x1, y1, x2, y2, width = 2) {
   const dx = x2 - x1;
