@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>BLACKSCREEN // SIGNAL</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="stage" class="stage" aria-label="Black screen effects">
+    <canvas id="noise" aria-hidden="true"></canvas>
+    <canvas id="fracture" aria-hidden="true"></canvas>
+    <div id="scanlines" aria-hidden="true"></div>
+    <div id="status" class="status">SIGNAL LOST</div>
+    <div id="hint" class="hint">
+      <span><kbd>F</kbd> NOISE</span>
+      <span><kbd>G</kbd> SCREEN BREAK</span>
+      <span><kbd>ESC</kbd> RESET</span>
+    </div>
+    <div id="flash" aria-hidden="true"></div>
+  </main>
+  <script src="./script.js"></script>
+</body>
+</html>
