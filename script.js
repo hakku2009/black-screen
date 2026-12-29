@@ -38,9 +38,9 @@
 
   function updateStatus() {
     if (fractureActive) {
-      setStatus("SYSTEM BREACH");
+      setStatus("SIGNAL LOST");
     } else if (noiseActive) {
-      setStatus("SIGNAL INTERFERENCE");
+      setStatus("SIGNAL LOST");
     } else {
       setStatus("SIGNAL LOST");
     }
