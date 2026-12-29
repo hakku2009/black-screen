@@ -168,7 +168,7 @@
 
     if (!ctx || noiseSource) return;
 
-    const bufferSize = ctx.sampleRate * 2;
+    const bufferSize = ctx.sampleRate * 4;
     const buffer = ctx.createBuffer(
       1,
       bufferSize,
