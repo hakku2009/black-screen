@@ -19,6 +19,15 @@
   let videoActive = false;
   let noiseFrame = 0;
   let audioContext = null;
+  let noiseSource = null;
+
+  // =========================
+  // 업로드한 유리 파손 사운드
+  // =========================
+
+  const glassSound = new Audio("glass.mp3");
+  glassSound.preload = "auto";
+  glassSound.volume = 1;
 
   // =========================
   // 영상 생성
@@ -29,7 +38,6 @@
   video.src = "video.mp4";
   video.loop = true;
   video.muted = false;
-  video.autoplay = false;
   video.playsInline = true;
   video.preload = "auto";
 
@@ -67,14 +75,14 @@
     objectPosition: "center",
     zIndex: "9998",
     pointerEvents: "none",
-    opacity: "0.5",
+    opacity: "0",
     transition: "opacity 0.12s ease",
     userSelect: "none"
   });
 
   document.body.appendChild(fractureOverlay);
 
-  // 노이즈 캔버스 레이어
+  // 노이즈 캔버스
   Object.assign(noiseCanvas.style, {
     position: "fixed",
     inset: "0",
@@ -120,7 +128,7 @@
   }
 
   // =========================
-  // 오디오
+  // 오디오 초기화
   // =========================
 
   function getAudio() {
@@ -139,21 +147,19 @@
     return audioContext;
   }
 
-  function playStaticSound() {
+  // =========================
+  // 자체 생성 TV 노이즈 사운드
+  // =========================
+
+  function startNoiseSound() {
     const ctx = getAudio();
-    if (!ctx) return;
+    if (!ctx || noiseSource) return;
 
-    const duration = 0.32;
-
-    const buffer = ctx.createBuffer(
-      1,
-      Math.floor(ctx.sampleRate * duration),
-      ctx.sampleRate
-    );
-
+    const bufferSize = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
 
-    for (let i = 0; i < data.length; i++) {
+    for (let i = 0; i < bufferSize; i++) {
       data[i] = (Math.random() * 2 - 1) * 0.22;
     }
 
@@ -162,99 +168,53 @@
     const gain = ctx.createGain();
 
     source.buffer = buffer;
+    source.loop = true;
+
     filter.type = "highpass";
     filter.frequency.value = 900;
 
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+    gain.gain.value = 0.12;
 
     source.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
 
     source.start();
-    source.stop(ctx.currentTime + duration);
+
+    noiseSource = source;
   }
 
-  function playGlassBreak() {
-    const ctx = getAudio();
-    if (!ctx) return;
+  function stopNoiseSound() {
+    if (noiseSource) {
+      try {
+        noiseSource.stop();
+      } catch (e) {}
 
-    const now = ctx.currentTime;
-
-    const master = ctx.createGain();
-
-    master.gain.setValueAtTime(0.0001, now);
-    master.gain.exponentialRampToValueAtTime(0.48, now + 0.008);
-    master.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
-
-    master.connect(ctx.destination);
-
-    const noiseBuffer = ctx.createBuffer(
-      1,
-      ctx.sampleRate,
-      ctx.sampleRate
-    );
-
-    const channel = noiseBuffer.getChannelData(0);
-
-    for (let i = 0; i < channel.length; i++) {
-      channel[i] = Math.random() * 2 - 1;
+      noiseSource.disconnect();
+      noiseSource = null;
     }
-
-    const burst = ctx.createBufferSource();
-    burst.buffer = noiseBuffer;
-
-    const hp = ctx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 1700;
-
-    const burstGain = ctx.createGain();
-
-    burstGain.gain.setValueAtTime(0.65, now);
-    burstGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-
-    burst.connect(hp);
-    hp.connect(burstGain);
-    burstGain.connect(master);
-
-    burst.start(now);
-    burst.stop(now + 0.24);
-
-    [620, 940, 1380, 1860, 2470].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, now + i * 0.012);
-
-      osc.frequency.exponentialRampToValueAtTime(
-        freq * (0.72 + Math.random() * 0.25),
-        now + 0.5 + i * 0.04
-      );
-
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(
-        0.11 / (i + 1),
-        now + 0.012
-      );
-
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        now + 0.85 + i * 0.06
-      );
-
-      osc.connect(gain);
-      gain.connect(master);
-
-      osc.start(now);
-      osc.stop(now + 1.0);
-    });
   }
 
   // =========================
-  // 노이즈 효과
+  // 유리 깨지는 사운드
+  // =========================
+
+  function playGlassSound() {
+    glassSound.pause();
+    glassSound.currentTime = 0;
+
+    glassSound.play().catch(error => {
+      console.error("유리 파손 사운드 재생 실패:", error);
+    });
+  }
+
+  function stopGlassSound() {
+    glassSound.pause();
+    glassSound.currentTime = 0;
+  }
+
+  // =========================
+  // TV 노이즈 화면
   // =========================
 
   function drawNoise() {
@@ -290,6 +250,7 @@
     noiseCtx.imageSmoothingEnabled = false;
     noiseCtx.drawImage(small, 0, 0, w, h);
 
+    // 가로 간섭 줄
     for (let i = 0; i < 9; i++) {
       const y = Math.random() * h;
       const bandH = 1 + Math.random() * 5;
@@ -300,6 +261,7 @@
       noiseCtx.fillRect(0, y, w, bandH);
     }
 
+    // 화면 신호 찢어짐
     if (Math.random() < 0.22) {
       const y = Math.random() * h;
       const bandH = 2 + Math.random() * 18;
@@ -323,7 +285,7 @@
     stage.classList.remove("hide-ui");
 
     drawNoise();
-    playStaticSound();
+    startNoiseSound();
 
     updateStatus();
   }
@@ -336,6 +298,8 @@
     noiseCtx.clearRect(0, 0, innerWidth, innerHeight);
 
     stage.classList.remove("noise-on");
+
+    stopNoiseSound();
 
     updateStatus();
   }
@@ -356,10 +320,7 @@
     if (videoActive) return;
 
     try {
-      getAudio();
-
       videoActive = true;
-
       video.style.opacity = "1";
 
       await video.play();
@@ -371,9 +332,7 @@
 
       console.error("영상 재생 실패:", error);
 
-      alert(
-        "영상 재생에 실패했습니다.\nvideo.mp4 파일이 프로젝트 폴더에 있는지 확인해 주세요."
-      );
+      alert("video.mp4 파일이 프로젝트 폴더에 있는지 확인해 주세요.");
 
       updateStatus();
     }
@@ -397,10 +356,6 @@
     }
   }
 
-  video.addEventListener("error", () => {
-    console.error("video.mp4 파일을 불러오지 못했습니다.");
-  });
-
   // =========================
   // 액정 파손 효과
   // =========================
@@ -418,7 +373,7 @@
       flash.animate(
         [
           { opacity: 0 },
-          { opacity: 0.7, offset: 0.035 },
+          { opacity: 0.9, offset: 0.035 },
           { opacity: 0 }
         ],
         {
@@ -428,7 +383,8 @@
       );
     }
 
-    playGlassBreak();
+    playGlassSound();
+
     updateStatus();
   }
 
@@ -436,6 +392,8 @@
     fractureActive = false;
 
     fractureOverlay.style.opacity = "0";
+
+    stopGlassSound();
 
     updateStatus();
   }
@@ -458,10 +416,10 @@
   }
 
   // =========================
-  // 키보드
+  // 키보드 조작
   // =========================
 
-  window.addEventListener("keydown", (event) => {
+  window.addEventListener("keydown", event => {
     if (
       event.repeat ||
       event.ctrlKey ||
@@ -490,10 +448,6 @@
       event.preventDefault();
       reset();
     }
-  });
-
-  stage.addEventListener("pointerdown", () => {
-    getAudio();
   });
 
   updateStatus();
