@@ -253,33 +253,34 @@ function drawCrackLine(x1, y1, x2, y2, width = 2) {
 }
 
 
+
 function drawFracture() {
   const w = window.innerWidth;
   const h = window.innerHeight;
 
-  // 화면 중앙 부근에서 충격 발생
-  const cx = w * (0.3 + Math.random() * 0.4);
-  const cy = h * (0.3 + Math.random() * 0.4);
+  // 충격 위치
+  const cx = w * (0.2 + Math.random() * 0.6);
+  const cy = h * (0.2 + Math.random() * 0.6);
 
-  // 기존보다 훨씬 넓게 퍼지는 균열
-  const maxRadius = Math.max(w, h) * 0.95;
-  const rayCount = 16 + Math.floor(Math.random() * 7);
+  // 기존보다 조금 더 넓게 퍼지는 균열
+  const maxRadius = Math.max(w, h) * 0.8;
+  const rayCount = 25 + Math.floor(Math.random() * 9);
 
   for (let i = 0; i < rayCount; i++) {
     const angle =
       (Math.PI * 2 * i) / rayCount +
-      (Math.random() - 0.5) * 0.22;
+      (Math.random() - 0.5) * 0.15;
 
-    const length = maxRadius * (0.65 + Math.random() * 0.35);
+    const length = maxRadius * (0.5 + Math.random() * 0.5);
 
     let x = cx;
     let y = cy;
 
-    const segments = 7 + Math.floor(Math.random() * 4);
+    const segments = 7 + Math.floor(Math.random() * 5);
 
     for (let j = 0; j < segments; j++) {
       const distance = length / segments;
-      const bend = (Math.random() - 0.5) * 24;
+      const bend = (Math.random() - 0.5) * 20;
 
       const nextX =
         x + Math.cos(angle) * distance +
@@ -289,45 +290,43 @@ function drawFracture() {
         y + Math.sin(angle) * distance +
         Math.sin(angle + Math.PI / 2) * bend;
 
-      const width = 2.5 + Math.random() * 1.8;
+      const width = 1.8 + Math.random() * 1.2;
 
-      // 어두운 균열 그림자
+      // 균열 그림자
       fractureCtx.beginPath();
       fractureCtx.moveTo(x, y);
       fractureCtx.lineTo(nextX, nextY);
-      fractureCtx.strokeStyle = "rgba(0,0,0,0.9)";
-      fractureCtx.lineWidth = width + 3;
+      fractureCtx.strokeStyle = "rgba(0,0,0,0.85)";
+      fractureCtx.lineWidth = width + 2;
       fractureCtx.lineCap = "round";
       fractureCtx.stroke();
 
-      // 두꺼운 유리 균열
+      // 유리 균열
       fractureCtx.beginPath();
       fractureCtx.moveTo(x, y);
       fractureCtx.lineTo(nextX, nextY);
-      fractureCtx.strokeStyle = "rgba(150,220,255,0.95)";
+      fractureCtx.strokeStyle = "rgba(180,225,255,0.9)";
       fractureCtx.lineWidth = width;
-      fractureCtx.shadowColor = "#9be5ff";
-      fractureCtx.shadowBlur = 7;
+      fractureCtx.shadowColor = "#a8e5ff";
+      fractureCtx.shadowBlur = 5;
       fractureCtx.stroke();
 
       // 밝은 중심선
       fractureCtx.beginPath();
       fractureCtx.moveTo(x, y);
       fractureCtx.lineTo(nextX, nextY);
-      fractureCtx.strokeStyle = "rgba(255,255,255,0.9)";
-      fractureCtx.lineWidth = 1;
-      fractureCtx.shadowBlur = 2;
+      fractureCtx.strokeStyle = "rgba(255,255,255,0.85)";
+      fractureCtx.lineWidth = 0.8;
+      fractureCtx.shadowBlur = 0;
       fractureCtx.stroke();
 
-      fractureCtx.shadowBlur = 0;
-
-      // 짧고 자연스러운 가지 균열
-      if (Math.random() > 0.45) {
+      // 자연스러운 가지 균열
+      if (Math.random() > 0.5) {
         const branchAngle =
           angle + (Math.random() > 0.5 ? 1 : -1) *
-          (0.4 + Math.random() * 0.45);
+          (0.35 + Math.random() * 0.5);
 
-        const branchLength = distance * (0.6 + Math.random() * 0.7);
+        const branchLength = distance * (0.7 + Math.random() * 0.7);
 
         const bx = nextX + Math.cos(branchAngle) * branchLength;
         const by = nextY + Math.sin(branchAngle) * branchLength;
@@ -335,8 +334,8 @@ function drawFracture() {
         fractureCtx.beginPath();
         fractureCtx.moveTo(nextX, nextY);
         fractureCtx.lineTo(bx, by);
-        fractureCtx.strokeStyle = "rgba(190,235,255,0.9)";
-        fractureCtx.lineWidth = 1.5 + Math.random();
+        fractureCtx.strokeStyle = "rgba(190,230,255,0.85)";
+        fractureCtx.lineWidth = 1.2;
         fractureCtx.stroke();
       }
 
@@ -345,16 +344,10 @@ function drawFracture() {
     }
   }
 
-  // 중심부의 작은 충격 링
+  // 충격 중심
   fractureCtx.beginPath();
-  fractureCtx.arc(cx, cy, 25, 0, Math.PI * 2);
-  fractureCtx.strokeStyle = "rgba(210,240,255,0.85)";
-  fractureCtx.lineWidth = 2;
-  fractureCtx.stroke();
-
-  fractureCtx.beginPath();
-  fractureCtx.arc(cx, cy, 45, 0, Math.PI * 2);
-  fractureCtx.strokeStyle = "rgba(190,230,255,0.65)";
+  fractureCtx.arc(cx, cy, 18, 0, Math.PI * 2);
+  fractureCtx.strokeStyle = "rgba(220,245,255,0.8)";
   fractureCtx.lineWidth = 1.5;
   fractureCtx.stroke();
 }
