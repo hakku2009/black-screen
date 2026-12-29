@@ -1,11 +1,6 @@
 window.EFFECT_CONFIG = {
-  videoPath: "./27519-364430915_medium.mp4",
-
+  // 실제 귀신 영상 파일을 저장소 최상위 폴더에 video.mp4 이름으로 올리세요.
+  videoPath: "./video.mp4",
   videoMuted: false,
-
-
-  preferVideo: true,
-
-
-  noiseVolume: 0.2
+  noiseVolume: 0.12
 };
