@@ -140,7 +140,7 @@ kbd {
 .media-pop {
   position: absolute;
   inset: 0;
-  z-index: 7;
+  z-index: 1;
   display: grid;
   place-items: center;
   background: #000;
