@@ -4,17 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
-  <title>BLACKSCREEN</title>
+  <title>ECG MONITOR</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main id="stage" class="stage" aria-label="ECG horror screen">
+  <main id="stage" class="stage" aria-label="Black screen effects">
     <canvas id="ecg" aria-hidden="true"></canvas>
     <canvas id="noise" aria-hidden="true"></canvas>
-    <div id="monitor" class="monitor" aria-live="polite"><span id="bpm-value">72</span></div>
+    <canvas id="fracture" aria-hidden="true"></canvas>
+
+    <div id="media-pop" class="media-pop" aria-hidden="true">
+      <img id="trigger-image" alt="Custom effect image">
+      <video id="trigger-video" playsinline></video>
+      <div id="media-error">
+        MEDIA NOT FOUND
+        <br>
+        <small>폴더의 미디어 파일을 확인하세요</small>
+      </div>
+    </div>
+
+    <div id="scanlines" aria-hidden="true"></div>
+    <div id="monitor" class="monitor" aria-live="polite">
+      <div class="monitor-label">HEART RATE</div>
+      <div class="bpm"><span id="bpm-value">72</span><small> BPM</small></div>
+      <div id="rhythm-label" class="rhythm-label">SINUS RHYTHM</div>
+    </div>
     <div id="status" class="status" aria-hidden="true"></div>
+
+    <div id="hint" class="hint">
+    </div>
+
     <div id="flash" aria-hidden="true"></div>
   </main>
+
   <script src="./config.js"></script>
   <script src="./script.js"></script>
 </body>
